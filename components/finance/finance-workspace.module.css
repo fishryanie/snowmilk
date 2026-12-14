@@ -13,67 +13,20 @@
   margin: 0;
 }
 
-.summary {
+.planning {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 0.75rem;
-  overflow: hidden;
 }
 
-.tableScroll {
-  overflow-x: auto;
-}
-
-.tableScroll:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: -2px;
-}
-
-.summaryTable {
-  inline-size: 100%;
-  border-spacing: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.summaryTable th,
-.summaryTable td {
-  padding: 0.75rem clamp(0.5rem, 2.5vw, 1.25rem);
-  text-align: end;
-  white-space: nowrap;
-  border-block-end: 1px solid var(--line);
-}
-
-.summaryTable thead th {
-  color: var(--muted);
+.planning > summary {
+  padding: 0.75rem 1rem;
+  cursor: pointer;
   font-weight: 600;
-  font-size: 0.875rem;
 }
 
-.summaryTable th:first-child {
-  text-align: start;
-}
-
-.summaryTable tbody th,
-.summaryTable tbody td:last-child {
-  font-weight: 650;
-}
-
-.summaryTable tbody tr:last-child > * {
-  background: var(--brand-soft);
-  border-block-end: 0;
-  font-weight: 700;
-}
-
-.pending {
-  padding: 0.75rem clamp(0.5rem, 2.5vw, 1.25rem);
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.25rem 1rem;
-  color: var(--muted);
-  border-block-start: 1px solid var(--line);
+.planning > .panel {
+  padding: 0 1rem 1rem;
 }
 
 .period {
@@ -102,39 +55,13 @@
   gap: 1rem;
 }
 
-.breakdown {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-  margin: 0;
-}
-
-.breakdown dt {
-  color: var(--muted);
-}
-
-.breakdown dd {
-  margin-inline-start: 0;
-  margin-block-start: 0.25rem;
-  font-weight: 600;
+.settingValue {
+  margin: 0 0 1rem;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.surplus { color: var(--success); }
-.deficit { color: var(--danger); }
-
-.breakdown {
-  margin-block-end: 1rem;
 }
 
 .details {
   margin-block-start: 1rem;
-}
-
-.help {
-  color: var(--muted);
-  margin-block: 0;
 }
 
 .ledgerTools {
@@ -194,23 +121,12 @@
 .entryActions { justify-content: end; }
 .entryActions button { min-width: 2.5rem; min-height: 2.5rem; }
 
-.categoryList {
-  margin: 0 0 1rem;
-}
-
-.categoryList > div,
 .fundMovements > li {
   display: flex;
   justify-content: space-between;
   gap: 0.75rem;
   padding-block: 0.5rem;
   border-block-end: 1px solid var(--line);
-}
-
-.categoryList dd {
-  margin: 0;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .fundMovements > li strong { flex: none; }

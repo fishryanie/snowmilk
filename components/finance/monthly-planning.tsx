@@ -18,11 +18,10 @@ function AmountInput(props: React.ComponentProps<typeof InputNumber<number>>) {
     inputMode="numeric" formatter={formatVndInput} parser={parseVndInput} style={{ width: "100%" }} />;
 }
 
-export function SpendingLimit({ scope, month, limit, spent }: {
+export function SpendingLimit({ scope, month, limit }: {
   scope: FinanceScope;
   month: string;
   limit: number | null;
-  spent: number;
 }) {
   const { message } = App.useApp();
   const [form] = Form.useForm<{ limit: number }>();
@@ -30,7 +29,6 @@ export function SpendingLimit({ scope, month, limit, spent }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const savingRef = useRef(false);
-  const remaining = limit === null ? null : limit - spent;
 
   async function save(value: number | null) {
     if (savingRef.current) return;
@@ -50,14 +48,7 @@ export function SpendingLimit({ scope, month, limit, spent }: {
 
   return (
     <Card className="surface-card" title={`Hạn mức ${financeScopeLabels[scope]}`}>
-      <dl className={styles.breakdown}>
-        <div><dt>Đã chi trong tháng</dt><dd>{formatVnd(spent)}</dd></div>
-        <div><dt>Hạn mức tháng</dt><dd>{limit === null ? "Chưa đặt" : formatVnd(limit)}</dd></div>
-        {remaining !== null ? <div>
-          <dt>{remaining < 0 ? "Vượt hạn mức" : "Còn trong hạn mức"}</dt>
-          <dd className={remaining < 0 ? styles.deficit : undefined}>{formatVnd(Math.abs(remaining))}</dd>
-        </div> : null}
-      </dl>
+      <p className={styles.settingValue}>{limit === null ? "Chưa đặt" : formatVnd(limit)}</p>
       <Button onClick={() => { setError(undefined); setOpen(true); }}>
         {limit === null ? "Đặt hạn mức" : "Sửa hạn mức"}
       </Button>
@@ -127,17 +118,11 @@ export function FinanceFunds({ funds, today }: { funds: FinanceFundSummary[]; to
 
   return (
     <section className={styles.panel} aria-labelledby="finance-funds-title">
-      <div>
-        <h3 id="finance-funds-title">Dự phòng & tích góp</h3>
-        <p className={styles.help}>Tiền chuyển vào hoặc rút khỏi quỹ là chuyển nội bộ. Các khoản này được theo dõi riêng với tiền thu và tiền chi.</p>
-      </div>
+      <h3 id="finance-funds-title">Dự phòng & tích góp</h3>
       <div className={styles.branches}>
         {funds.map((fund) => (
           <Card className="surface-card" key={`${fund.scope}:${fund.kind}`} title={`${financeFundLabels[fund.kind]} · ${financeScopeLabels[fund.scope]}`}>
-            <dl className={styles.breakdown}>
-              <div><dt>Số dư cuối kỳ</dt><dd>{formatVnd(fund.balance)}</dd></div>
-              <div><dt>Trích ròng trong tháng</dt><dd>{formatVnd(fund.netDeposited)}</dd></div>
-            </dl>
+            <p className={styles.settingValue}>Số dư cuối kỳ <strong>{formatVnd(fund.balance)}</strong></p>
             <Space wrap>
               <Button onClick={() => setAction({ fund, id: crypto.randomUUID(), direction: "deposit" })}>Trích tiền</Button>
               <Button type="text" onClick={() => setAction({ fund, id: crypto.randomUUID(), direction: "withdrawal" })}>Rút từ quỹ</Button>
