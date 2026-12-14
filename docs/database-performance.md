@@ -3,7 +3,7 @@
 ## Chốt doanh thu đơn giản (22/10/2026)
 
 - `/sales` chỉ tải `/api/sales?limit=50`, không lấy danh mục món, mẻ, giả định hay settings.
-- `sales` chỉ lưu ngày, tiền mặt, chuyển khoản và `_id`; doanh thu báo cáo/quỹ lương/vốn được cộng khi đọc. Đã bỏ script và thư viện tính doanh thu ước tính.
+- `sales` chỉ lưu ngày, tiền mặt, chuyển khoản và `_id`; doanh thu báo cáo và vốn được cộng khi đọc. Đã bỏ script và thư viện tính doanh thu ước tính.
 - Lịch sử trả ba trường, đọc tối đa 51 dòng để xác định trang kế tiếp, dùng cursor theo ngày và unique index `saleDate_1`; không `skip`, không đếm cả bảng.
 - `bun run db:simplify-sales` kiểm tra dữ liệu; thêm `--apply` để sao lưu EJSON vào `backups/sales-simplify/`, đối soát số tiền, thay document trong transaction và bỏ index dư. Script dừng nếu thiếu khoản tiền, lệch tổng cũ hoặc trùng ngày; không tự suy đoán.
 - Bộ dữ liệu 85 ngày: BSON của danh sách giảm từ 178.237 xuống 7.486 byte (khoảng 95,8%); đây là kích thước document, không phải phần đĩa WiredTiger được thu hồi ngay.
@@ -226,7 +226,6 @@ không nhất thiết là cold start của một instance độc lập.
 | `/batches` | 7 | 4 |
 | `/purchases` | 7 | 3 |
 | `/expenses` | 6 | 4 |
-| `/payroll` | 10 | 7 |
 | `/divestments` | 9 | 6 |
 | `/equipment` | 6 | 4 |
 | `/settings` | 7 | 3 |
@@ -249,9 +248,6 @@ không nhất thiết là cold start của một instance độc lập.
 | `/api/reports/dashboard` | 65 | 57 |
 | `/api/product-onboarding` | 103 | 61 |
 | `/api/inventory` | 58 | 106 |
-| `/api/payroll/employees` | 55 | 51 |
-| `/api/payroll/withdrawals` | 55 | 51 |
-| `/api/payroll/periods` | 162 | 129 |
 | `/api/divestment-claims` | 127 | 110 |
 
 Trong lượt đo trước/sau cùng máy: ingredients 163 → 107 ms, purchases

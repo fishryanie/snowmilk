@@ -1,9 +1,14 @@
 "use client";
 
-import { apiFetch } from "@/lib/api-client";
-
+import { Alert, Select, Space } from "antd";
+import { useState } from "react";
+import { AddSource } from "@/components/finance/add-source";
+import { useApiQuery } from "@/hooks/use-api-data";
+import { sourceCatalogUrl, sourceOptions, type SourceCatalog } from "@/lib/finance-sources";
 import { PageHeader } from "@/components/common/page-header";
-import { ResourceManager } from "@/components/common/resource-manager";
+import { ResourceManager, type ResourceField } from "@/components/common/resource-manager";
+import { FixedExpensesDrawer } from "@/components/expenses/fixed-expenses-drawer";
+import { apiFetch } from "@/lib/api-client";
 import {
   DEFAULT_LEGACY_EXPENSE_PAYMENT_STATUS,
   DEFAULT_NEW_EXPENSE_PAYMENT_STATUS,
@@ -15,9 +20,11 @@ import {
 } from "@/lib/purchase-funding";
 import {
   EXPENSE_CATEGORY_OPTIONS,
+  isFacilityExpenseCategory,
   MILK_STERILIZATION_EXPENSE_CATEGORY,
   milkSterilizationDescription,
 } from "@/lib/expense-categories";
+import { expenseLogUrl } from "@/lib/finance";
 
 function calculateSterilizationValues(
   changedValues: Record<string, unknown>,
@@ -29,6 +36,10 @@ function calculateSterilizationValues(
     milkLiters,
     milkUnitPrice,
   );
+  if (Object.hasOwn(changedValues, "category") && values.financeSourceId === "operations" &&
+    isFacilityExpenseCategory(String(values.category))) {
+    return { financeSourceId: "facilities" };
+  }
   if (values.category !== MILK_STERILIZATION_EXPENSE_CATEGORY) {
     return Object.hasOwn(changedValues, "category") &&
       values.description === description
@@ -38,6 +49,7 @@ function calculateSterilizationValues(
   return {
     amount: milkLiters * milkUnitPrice,
     description,
+    financeSourceId: "milk-purchases",
   };
 }
 
@@ -45,6 +57,10 @@ type ExpenseSelectionRecord = Record<string, unknown> & {
   id?: string;
   _id?: string;
 };
+
+function canSelectExpense(record: ExpenseSelectionRecord) {
+  return (record.financeScope == null || record.financeScope === "business") && record.financeSourceId !== "facilities";
+}
 
 async function settleSterilizationExpenses(records: ExpenseSelectionRecord[]) {
   const invalidRecord = records.find(
@@ -78,7 +94,7 @@ async function settleSterilizationExpenses(records: ExpenseSelectionRecord[]) {
   };
 }
 
-const fields = [
+const fields: ResourceField[] = [
   {
     key: "expenseDate",
     label: "Ngày",
@@ -87,11 +103,20 @@ const fields = [
     required: true,
   },
   {
-    key: "category",
+    key: "financeSourceId",
     label: "Nhóm chi phí",
+    type: "select",
+    required: true,
+    mobileTag: true,
+    disabledWhenPresent: "sourcePurchaseId",
+    disabledWhen: { field: "category", equals: MILK_STERILIZATION_EXPENSE_CATEGORY },
+  },
+  {
+    key: "category",
+    label: "Danh mục",
     type: "combobox" as const,
     options: [...EXPENSE_CATEGORY_OPTIONS],
-    hint: "Chọn một nhóm gợi ý hoặc tự nhập nhóm chi phí mới.",
+    defaultValue: "Khác",
     disabledWhenPresent: "sourcePurchaseId",
     required: true,
   },
@@ -102,13 +127,13 @@ const fields = [
       field: "category",
       equals: MILK_STERILIZATION_EXPENSE_CATEGORY,
     },
-    hint: "Tự động gán khi chọn Tiệt trùng sữa",
     disabledWhenPresent: "sourcePurchaseId",
     required: true,
   },
   {
     key: "provider",
     label: "Bên tiệt trùng",
+    hiddenInTable: true,
     visibleWhen: {
       field: "category",
       equals: MILK_STERILIZATION_EXPENSE_CATEGORY,
@@ -152,7 +177,6 @@ const fields = [
       field: "category",
       equals: MILK_STERILIZATION_EXPENSE_CATEGORY,
     },
-    hint: "Tự động tính khi chọn Tiệt trùng sữa",
     disabledWhenPresent: "sourcePurchaseId",
     required: true,
   },
@@ -160,11 +184,14 @@ const fields = [
     key: "paidAt",
     label: "Ngày thanh toán",
     type: "date" as const,
-    hiddenInEditor: true,
+    advanced: true,
+    hiddenInTable: true,
+    visibleWhen: { field: "paymentStatus", equals: "paid" },
+    disabledWhenPresent: "paymentId",
   },
   {
     key: "paymentStatus",
-    label: "Trạng thái",
+    label: "Thanh toán",
     type: "radio" as const,
     options: EXPENSE_PAYMENT_STATUS_OPTIONS,
     defaultValue: DEFAULT_NEW_EXPENSE_PAYMENT_STATUS,
@@ -179,54 +206,71 @@ const fields = [
     options: PURCHASE_FUNDING_SOURCE_OPTIONS,
     defaultValue: "sales_revenue",
     legacyValue: DEFAULT_LEGACY_PURCHASE_FUNDING_SOURCE,
-    missingWarningLabel: "Chưa ghi nguồn tiền",
-    required: true,
-  },
-  {
-    key: "isRecurring",
-    label: "Định kỳ",
-    type: "boolean" as const,
-    defaultValue: false,
-    booleanControl: "checkbox" as const,
-    booleanLabel: "Đây là chi phí định kỳ",
+    advanced: true,
+    hiddenInTable: true,
   },
   {
     key: "note",
     label: "Ghi chú",
     type: "textarea" as const,
     formSpan: 12 as const,
+    advanced: true,
     hiddenInTable: true,
   },
 ];
 
 export default function ExpensesPage() {
+  const catalog = useApiQuery<SourceCatalog>(sourceCatalogUrl);
+  const [selected, setSelected] = useState<string>();
+  const options = sourceOptions(catalog.data?.sources ?? [], "expense");
+  const expenseFields = fields.map((field) => field.key === "financeSourceId"
+    ? { ...field, options, defaultValue: selected ?? "operations" } : field);
   return (
     <div className="page-wrap">
       <PageHeader
-        title="Chi phí"
-        description="Chi phí phát sinh ngoài tiền nhập nguyên liệu và tài sản đầu tư, kèm trạng thái và nguồn tiền thanh toán."
-      />
-      <ResourceManager
-        resource="expenses"
-        fields={fields}
-        initialData={[]}
-        addLabel="Thêm chi phí"
-        editorColumns={2}
-        selectionAmountField="amount"
-        selectionTitle="Danh sách chi phí"
-        selectionPdfExportUrl="/api/export/expenses/pdf"
-        selectionPdfFileName="hoa-don-chi-phi.pdf"
-        selectionPdfLabel="Tạo hóa đơn PDF"
-        selectionQuantityField="milkLiters"
-        selectionQuantityLabel="Tổng sữa"
-        selectionQuantitySuffix=" lít"
-        selectionActionLabel="Đánh dấu đã thanh toán"
-        selectionActionConfirmTitle="Xác nhận đã thanh toán toàn bộ các khoản tiệt trùng được chọn?"
-        onSelectionAction={settleSterilizationExpenses}
-        onEditorValuesChange={(changedValues, allValues) =>
-          calculateSterilizationValues(changedValues, allValues)
+        title="Sổ chi phí"
+        description="Ghi chi phí theo nhóm. Phiếu nhập hàng và mua thiết bị đã được tự động tính vào tổng chi phí."
+        actions={
+          <Space wrap>
+            <Select aria-label="Lọc nhóm chi phí" allowClear placeholder="Tất cả nhóm chi"
+              style={{ minWidth: 180 }} options={options} value={selected} onChange={setSelected} />
+            {catalog.data?.canManage ? (
+              <>
+                <AddSource direction="expense" onCreated={(source) => setSelected(source.id)} />
+                <FixedExpensesDrawer />
+              </>
+            ) : null}
+          </Space>
         }
       />
+      {catalog.error ? <Alert type="error" showIcon title="Không tải được nhóm chi phí." /> : null}
+      {catalog.data ? (
+        <ResourceManager
+          key={selected ?? "all"}
+          resource="expenses"
+          listUrl={selected ? expenseLogUrl + "&source=" + encodeURIComponent(selected) : expenseLogUrl}
+          fields={expenseFields}
+          matchesList={(record) => !selected || record.financeSourceId === selected}
+          initialData={[]}
+          fallbackLabel="Không tải được chi phí"
+          addLabel="Thêm chi phí"
+          editorColumns={2}
+          selectionAmountField="amount"
+          selectionModeLabel="Hóa đơn"
+          selectionTitle="Hóa đơn chi phí"
+          canSelectRecord={canSelectExpense}
+          selectionPdfExportUrl="/api/export/expenses/pdf"
+          selectionPdfFileName="hoa-don-chi-phi.pdf"
+          selectionPdfLabel="Tạo hóa đơn PDF"
+          selectionQuantityField="milkLiters"
+          selectionQuantityLabel="Tổng sữa"
+          selectionQuantitySuffix=" lít"
+          selectionActionLabel="Đánh dấu đã thanh toán"
+          selectionActionConfirmTitle="Xác nhận đã thanh toán toàn bộ các khoản tiệt trùng được chọn?"
+          onSelectionAction={settleSterilizationExpenses}
+          onEditorValuesChange={calculateSterilizationValues}
+        />
+      ) : null}
     </div>
   );
 }

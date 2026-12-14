@@ -2,7 +2,7 @@ import {
   calculateInlinePackagingUnitCost,
   calculateOnboardingProductCost,
 } from "@/lib/calculations/product-onboarding";
-import { calculateIngredientCostWithUnits } from "@/lib/calculations/costing";
+import { applySellingFixedCost, calculateIngredientCostWithUnits } from "@/lib/calculations/costing";
 import {
   calculatePreparationUsageCost,
   normalizedPreparationCostSource,
@@ -21,10 +21,9 @@ import {
   normalizeProductGroupName,
   productGroupBusinessLineCode,
 } from "@/lib/product-groups";
-import { resolveSettingValue } from "@/lib/settings";
+import { resolveSettingValue, sellingCostSettingKeys, sellingFixedCostPerCup } from "@/lib/settings";
 import type { ProductOnboardingInput } from "@/lib/validators/product-onboarding";
 import { vietnamDateKey, vietnamDayBoundary } from "@/lib/vietnam-date";
-import { Equipment } from "@/models/Equipment";
 import { Ingredient } from "@/models/Ingredient";
 import { MilkBatch } from "@/models/MilkBatch";
 import { Product } from "@/models/Product";
@@ -97,37 +96,13 @@ async function createIngredientWithCode(
 }
 
 async function costSettings() {
-  const [settings, depreciation] = await Promise.all([
-    Setting.find({
-      key: {
-        $in: [
-          "overhead_bien_doi",
-          "so_ly_du_kien_thang",
-          "chi_phi_co_dinh_thang_d",
-        ],
-      },
-    }).lean(),
-    Equipment.aggregate<{ value: number }>([
-      { $match: { isActive: true } },
-      { $group: { _id: null, value: { $sum: "$monthlyDepreciation" } } },
-    ]),
-  ]);
+  const settings = await Setting.find({ key: { $in: sellingCostSettingKeys } }).lean();
   const settingsByKey = new Map(
     settings.map((setting) => [setting.key, Number(setting.value ?? 0)]),
   );
-  const expectedUnits = resolveSettingValue(
-    settingsByKey,
-    "so_ly_du_kien_thang",
-  );
-  const allocatedFixedCost =
-    expectedUnits > 0
-      ? (resolveSettingValue(settingsByKey, "chi_phi_co_dinh_thang_d") +
-          Number(depreciation[0]?.value ?? 0)) /
-        expectedUnits
-      : 0;
   return {
     overheadRate: resolveSettingValue(settingsByKey, "overhead_bien_doi"),
-    allocatedFixedCost,
+    allocatedFixedCost: sellingFixedCostPerCup(settingsByKey),
   };
 }
 
@@ -543,7 +518,10 @@ export async function loadProductOnboardingData() {
     groupNames.add(normalizeProductGroupName(product.groupName));
   }
   return {
-    products,
+    products: products.map((product) => ({
+      ...product,
+      ...applySellingFixedCost(product, settings.allocatedFixedCost),
+    })),
     groups: [...groupNames].toSorted((left, right) =>
       left.localeCompare(right, "vi"),
     ),

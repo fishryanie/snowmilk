@@ -22,6 +22,7 @@
     "db:profile": "bun scripts/db-query-profile.ts",
     "db:backup": "bun scripts/db-backup.ts",
     "db:restore": "bun scripts/db-restore.ts",
+    "db:finance-sources": "bun scripts/migrate-finance-sources.ts",
     "recalculate:products": "bun scripts/recalculate-product-costs.ts",
     "repair:cost-units": "bun scripts/repair-cost-units.ts",
     "migrate:v2": "bun scripts/migrate-v2.ts",

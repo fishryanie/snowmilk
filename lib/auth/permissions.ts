@@ -56,6 +56,8 @@ export function permissionForRequest(
   method: string,
 ): Permission {
   const normalizedMethod = method.toUpperCase();
+  if (pathname === "/api/finance/sources" && isReadMethod(normalizedMethod)) return "finance:read";
+  if (/^\/(?:api\/)?finance(?:\/|$)/.test(pathname)) return "finance:write";
   if (pathname.startsWith("/api/zalo-admin/")) {
     if (isReadMethod(normalizedMethod)) return "sales:read";
     return pathname.endsWith("/settings") || pathname.endsWith("/images") ? "settings:manage" : "sales:write";
@@ -75,7 +77,7 @@ export function permissionForRequest(
     ) {
       return "reports:read";
     }
-    if (pathname.includes("/payroll") || pathname.includes("/expenses")) {
+    if (pathname.includes("/expenses")) {
       return "finance:read";
     }
     if (pathname.includes("/purchases") || pathname.includes("/purchase-receipts") || pathname.includes("/purchase-items")) return "purchases:read";
@@ -89,7 +91,6 @@ export function permissionForRequest(
   if (pathname.includes("/sales-days")) return "sales:write";
   if (pathname.includes("/purchases") || pathname.includes("/purchase-receipts")) return "purchases:write";
   if (
-    pathname.includes("/payroll") ||
     pathname.includes("/expenses") ||
     pathname.includes("/divestment")
   ) {

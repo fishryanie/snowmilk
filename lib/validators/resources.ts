@@ -12,6 +12,7 @@ import {
   milkSterilizationDescription,
 } from "@/lib/expense-categories";
 import { INGREDIENT_CATEGORIES } from "@/lib/ingredient-code";
+import { financeScopes } from "@/lib/finance";
 import { DEFAULT_STERILIZATION_UNIT_PRICE } from "@/lib/milk-sterilization";
 
 const nonNegative = z.coerce.number().min(0);
@@ -114,6 +115,9 @@ export const resourceSchemas = {
   expenses: z
     .strictObject({
       expenseDate: z.coerce.date(),
+      financeScope: z.enum(financeScopes).optional(),
+      financeSourceId: z.string().trim().min(1).max(64).optional(),
+      paidAt: z.preprocess((value) => value ?? undefined, z.coerce.date().optional()),
       category: requiredText,
       description: z.string().trim().optional().default(""),
       amount: nonNegative,
@@ -131,10 +135,21 @@ export const resourceSchemas = {
         .enum(PURCHASE_FUNDING_SOURCES)
         .optional()
         .default(DEFAULT_LEGACY_PURCHASE_FUNDING_SOURCE),
-      isRecurring: z.boolean().optional().default(false),
+      isRecurring: z.boolean().optional(),
       note: optionalText,
     })
     .superRefine((expense, context) => {
+      if (
+        expense.financeScope && expense.financeScope !== "business" &&
+        (expense.category === MILK_STERILIZATION_EXPENSE_CATEGORY ||
+          expense.accountingTreatment === "inventory_cost")
+      ) {
+        context.addIssue({
+          code: "custom",
+          message: "Chi phí tiệt trùng và giá vốn được tính cho Tiệm",
+          path: ["financeScope"],
+        });
+      }
       if (
         expense.category !== MILK_STERILIZATION_EXPENSE_CATEGORY &&
         !expense.description

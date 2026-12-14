@@ -2,8 +2,11 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { Types, type ClientSession } from "mongoose";
+import { applySellingFixedCost } from "@/lib/calculations/costing";
 import { connectMongo } from "@/lib/mongodb";
+import { sellingCostSettingKeys, sellingFixedCostPerCup } from "@/lib/settings";
 import { Product } from "@/models/Product";
+import { Setting } from "@/models/Setting";
 import { calculateSalesDay, multiplyDecimalRateToVnd } from "@/lib/v2/money";
 import type {
   CloseSalesDayInput,
@@ -32,7 +35,7 @@ import {
 import { assertWriteReplay } from "@/services/v2/write-idempotency";
 import { decimalString, documentId } from "@/services/v2/serialize";
 
-const CALCULATION_VERSION = "sales-v2.2";
+const CALCULATION_VERSION = "sales-v2.3";
 
 // Mongoose lean/hydrated documents are dynamic at this repository boundary.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -573,8 +576,13 @@ export async function closeSalesDay(
       let totalCogs = 0;
       const products = await Product.find({
         code: { $in: (day.lines as AnyDocument[]).map((line) => line.skuCodeSnapshot) },
-      }).select("code fullCost").session(session).lean();
-      const costByCode = new Map(products.map((product) => [String(product.code), Number(product.fullCost)]));
+      }).select("code fullCost variableCost allocatedFixedCost").session(session).lean();
+      const settings = await Setting.find({ key: { $in: sellingCostSettingKeys } }).session(session).lean();
+      const allocation = sellingFixedCostPerCup(new Map(settings.map(({ key, value }) => [key, Number(value)])));
+      const costByCode = new Map(products.map((product) => [
+        String(product.code),
+        applySellingFixedCost(product, allocation).fullCost,
+      ]));
       for (const line of day.lines as AnyDocument[]) {
         const unitCost = costByCode.get(String(line.skuCodeSnapshot));
         const hasCost = unitCost != null && Number.isFinite(unitCost) && unitCost > 0;

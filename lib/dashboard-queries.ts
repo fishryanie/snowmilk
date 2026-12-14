@@ -1,4 +1,5 @@
 import type { PipelineStage } from "mongoose";
+import { businessExpenseFilter, expenseLogFilter } from "@/lib/finance";
 
 type DateRange = { $gte: Date; $lte: Date };
 
@@ -20,7 +21,12 @@ export type InvestmentFacet = {
 export type ExpenseFacet = {
   period: Array<{
     expenseDate: Date;
+    paidAt?: Date;
+    financeScope?: string;
+    financeSourceId?: string;
+    sourceType?: string;
     amount: number;
+    category?: string;
     paymentStatus?: string | null;
     accountingTreatment?: string;
   }>;
@@ -81,16 +87,17 @@ export function investmentFacetPipeline(dateRange: DateRange): PipelineStage[] {
   }];
 }
 
-export function expenseFacetPipeline(dateRange: DateRange): PipelineStage[] {
-  return [{
+export function expenseFacetPipeline(dateRange: DateRange, includePersonal = false): PipelineStage[] {
+  return [{ $match: includePersonal ? expenseLogFilter : businessExpenseFilter }, {
     $facet: {
       period: [
-        { $match: { expenseDate: dateRange } },
+        { $match: { $or: [{ expenseDate: dateRange }, { paidAt: dateRange }] } },
         { $project: {
-          _id: 0, expenseDate: 1, amount: 1, paymentStatus: 1, accountingTreatment: 1,
+          _id: 0, expenseDate: 1, amount: 1, category: 1, paymentStatus: 1, accountingTreatment: 1,
+          paidAt: 1, financeScope: 1, financeSourceId: 1, sourceType: 1,
         } },
       ],
-      summary: financeSummary("$amount", true),
+      summary: [{ $match: businessExpenseFilter }, ...financeSummary("$amount", true)],
     },
   }];
 }

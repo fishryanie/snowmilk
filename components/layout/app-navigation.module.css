@@ -1,0 +1,225 @@
+.sidebarNav {
+  display: grid;
+  gap: 0.375rem;
+  padding: 1rem 0.75rem;
+}
+
+.sidebarLink {
+  position: relative;
+  display: flex;
+  min-block-size: 48px;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 12px;
+  padding-inline: 0.875rem;
+  color: white;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+}
+
+.sidebarLink:hover {
+  background: rgb(255 255 255 / 12%);
+  color: white;
+}
+
+.sidebarLink[aria-current] {
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+  font-weight: 700;
+}
+
+.sidebarLink[aria-current]::before {
+  position: absolute;
+  inset-block: 12px;
+  inset-inline-start: 0;
+  border-inline-start: 3px solid currentColor;
+  border-radius: 3px;
+  content: '';
+}
+
+.sidebarIcon {
+  display: inline-grid;
+  flex: 0 0 1.375rem;
+  place-items: center;
+  font-size: 1.1875rem;
+}
+
+.compact .sidebarLink {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.compact .primaryLabel { display: none; }
+
+.sidebarLink:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
+.sectionNav {
+  padding-block-end: clamp(1rem, 2vw, 1.5rem);
+}
+
+.sectionRow,
+.moreRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface, white);
+}
+
+.moreRow {
+  margin-block-start: 0.375rem;
+  background: var(--canvas);
+}
+
+.moreRow[hidden] { display: none; }
+
+.sectionLink {
+  position: relative;
+  display: inline-flex;
+  min-block-size: 42px;
+  align-items: center;
+  gap: 0.375rem;
+  border: 0;
+  border-radius: 10px;
+  padding: 0.375rem 0.75rem;
+  color: var(--ink);
+  background: transparent;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: start;
+  text-decoration: none;
+}
+
+.sectionLink:is(:hover, [aria-current], [aria-expanded='true']) {
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+}
+
+.sectionLink[aria-current]::after {
+  position: absolute;
+  inset-block-end: 4px;
+  inset-inline: 0.75rem;
+  border-block-end: 2px solid currentColor;
+  content: '';
+}
+
+.moreButton { cursor: pointer; }
+.moreButton[aria-expanded='true'] :global(.anticon) { transform: rotate(180deg); }
+
+.sectionLink:focus-visible,
+.shortcut:focus-visible {
+  outline: 2px solid var(--brand-strong);
+  outline-offset: 2px;
+}
+
+.shortcuts { padding-block-end: clamp(1.25rem, 3vw, 2rem); }
+
+.shortcuts h2 {
+  margin: 0 0 0.625rem;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.shortcutGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: clamp(0.5rem, 1.5vw, 0.875rem);
+}
+
+.shortcut {
+  display: grid;
+  min-block-size: 72px;
+  min-inline-size: 0;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: clamp(0.625rem, 1.5vw, 0.875rem);
+  color: var(--ink);
+  background: var(--surface, white);
+  text-decoration: none;
+}
+
+.shortcut:hover {
+  border-color: var(--brand);
+  color: var(--ink);
+}
+
+.shortcutIcon {
+  display: grid;
+  inline-size: 40px;
+  block-size: 40px;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--brand-strong);
+  background: var(--brand-soft);
+  font-size: 1.125rem;
+}
+
+.shortcutText {
+  display: grid;
+  gap: 0.125rem;
+  line-height: 1.4;
+}
+
+.shortcutText > span { color: var(--muted); font-size: 0.8125rem; }
+.shortcutArrow { color: var(--brand-strong); }
+
+@media (max-width: 991px) {
+  .sidebarNav {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 0.125rem;
+    padding: 0;
+  }
+
+  .sidebarLink {
+    min-block-size: 52px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.1875rem;
+    padding: 0.3125rem 0.125rem;
+    color: var(--muted);
+    font-size: 0.6875rem;
+    text-align: center;
+  }
+
+  .sidebarLink:hover {
+    color: var(--brand-strong);
+    background: var(--brand-soft);
+  }
+
+  .sidebarLink:focus-visible {
+    outline-color: var(--brand-strong);
+    outline-offset: -2px;
+  }
+
+  .sidebarLink[aria-current]::before {
+    inset: auto calc(50% - 0.5rem) 2px;
+    border-inline-start: 0;
+    border-block-end: 2px solid currentColor;
+  }
+
+  .sidebarIcon { flex-basis: auto; font-size: 1.1875rem; }
+  .compact .primaryLabel { display: inline; }
+}
+
+@media (max-width: 767px) {
+  .sectionLink {
+    min-block-size: 44px;
+    padding-inline: 0.625rem;
+    font-size: 0.8125rem;
+  }
+}

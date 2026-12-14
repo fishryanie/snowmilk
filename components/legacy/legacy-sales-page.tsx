@@ -1,7 +1,10 @@
 'use client';
 
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
-import { Alert, App, Button, Card, Empty, Form, Input, InputNumber, Modal, Skeleton, Space, Table, Tooltip } from 'antd';
+import { Alert, App, Button, Card, DatePicker, Empty, Form, InputNumber, Modal, Skeleton, Space, Table, Tooltip } from 'antd';
+import datePickerLocale from 'antd/es/date-picker/locale/vi_VN';
+import dayjs, { type Dayjs } from 'dayjs';
+import 'dayjs/locale/vi';
 import { useState } from 'react';
 import { PageHeader } from '@/components/common/page-header';
 import { useCurrentAccess } from '@/components/v2/access-context';
@@ -10,11 +13,12 @@ import { apiFetch } from '@/lib/api-client';
 import { formatDate, formatNumber, formatVnd, formatVndInput, parseVndInput } from '@/lib/formatters';
 import { isVietnamDateKey, vietnamDateKey } from '@/lib/vietnam-date';
 
-type SaleRecord = {
+type SaleFormValues = {
   saleDate: string;
   cashReceived: number;
   bankTransferReceived: number;
 };
+type SaleRecord = SaleFormValues & { _id: string };
 type History = { history: SaleRecord[]; nextCursor: string | null };
 
 export default function SalesPage() {
@@ -23,9 +27,9 @@ export default function SalesPage() {
   const [cursors, setCursors] = useState<Array<string | null>>([null]);
   const cursor = cursors.at(-1);
   const history = useApiQuery<History>(`/api/sales?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { refreshIntervalMs: 0 });
-  const [form] = Form.useForm<SaleRecord>();
+  const [form] = Form.useForm<SaleFormValues>();
   const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<SaleRecord | null>(null);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const canSave = can('sales:close');
@@ -35,27 +39,30 @@ export default function SalesPage() {
     form.setFieldsValue(
       record
         ? {
-            ...record,
             saleDate: vietnamDateKey(new Date(record.saleDate)),
+            cashReceived: record.cashReceived,
+            bankTransferReceived: record.bankTransferReceived,
           }
         : { saleDate: vietnamDateKey(new Date()), cashReceived: 0, bankTransferReceived: 0 },
     );
-    setEditing(Boolean(record));
+    setEditing(record ?? null);
     setSubmitError(null);
     setOpen(true);
   }
 
-  async function save(values: SaleRecord, overwrite: boolean) {
+  async function save(values: SaleFormValues, overwrite = false) {
     setSaving(true);
     setSubmitError(null);
     try {
       const response = await apiFetch('/api/sales', {
-        method: 'POST',
+        method: editing ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, overwrite }),
+        body: JSON.stringify(editing
+          ? { ...values, saleId: editing._id, originalSaleDate: editing.saleDate }
+          : { ...values, overwrite }),
       });
       const body = await response.json();
-      if (response.status === 409 && !overwrite) {
+      if (response.status === 409 && !editing && !overwrite) {
         modal.confirm({
           title: 'Ngày này đã được chốt',
           content: body.message,
@@ -79,13 +86,16 @@ export default function SalesPage() {
   return (
     <div className='page-wrap sales-page'>
       <PageHeader
-        title='Chốt doanh thu'
-        description='Lưu ngày, tiền mặt và tiền chuyển khoản.'
+        title='Doanh thu tiệm sữa'
+        description='Chốt tiền mặt và chuyển khoản theo ngày.'
         actions={
-          <Button type='primary' icon={<PlusOutlined />} disabled={!canSave} onClick={() => openForm()}>
-            <span className='sales-create-desktop-label'>Chốt doanh thu</span>
-            <span className='sales-create-mobile-label'>Chốt ngày</span>
-          </Button>
+          <Space wrap>
+            {can('finance:write') ? <Button href='/finance'>Nguồn doanh thu khác</Button> : null}
+            <Button type='primary' icon={<PlusOutlined />} disabled={!canSave} onClick={() => openForm()}>
+              <span className='sales-create-desktop-label'>Chốt doanh thu</span>
+              <span className='sales-create-mobile-label'>Chốt ngày</span>
+            </Button>
+          </Space>
         }
       />
       {accessError ? <Alert type='error' showIcon title={accessError} /> : null}
@@ -102,7 +112,7 @@ export default function SalesPage() {
         bordered
         size='small'
         className='sales-history-table rounded-2xl!'
-        rowKey='saleDate'
+        rowKey='_id'
         loading={history.loading}
         dataSource={history.data?.history ?? []}
         pagination={false}
@@ -156,7 +166,7 @@ export default function SalesPage() {
             </div>
             <ul className='sales-mobile-list' aria-label='Lịch sử chốt doanh thu'>
               {history.data.history.map(record => (
-                <li className='sales-mobile-row' key={record.saleDate}>
+                <li className='sales-mobile-row' key={record._id}>
                   <button
                     type='button'
                     className='sales-mobile-edit'
@@ -216,15 +226,17 @@ export default function SalesPage() {
         mask={{ closable: !saving }}
         onCancel={() => setOpen(false)}
         onOk={() => form.submit()}>
-        <Form form={form} layout='vertical' onFinish={values => save(values, editing)} disabled={saving}>
+        <Form form={form} layout='vertical' onFinish={values => save(values)} disabled={saving}>
           <Form.Item
             name='saleDate'
             label='Ngày'
+            getValueProps={(value?: string) => ({ value: value ? dayjs(value) : null })}
+            normalize={(value: Dayjs | null) => value?.format('YYYY-MM-DD') ?? ''}
             rules={[
               { required: true, message: 'Hãy chọn ngày.' },
               { validator: (_, value) => (isVietnamDateKey(value) ? Promise.resolve() : Promise.reject(new Error('Ngày không hợp lệ.'))) },
             ]}>
-            <Input type='date' disabled={editing || saving} />
+            <DatePicker locale={datePickerLocale} format='DD/MM/YYYY' placeholder='Chọn ngày' style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item
             name='cashReceived'

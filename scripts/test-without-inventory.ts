@@ -76,7 +76,7 @@ async function run() {
     await mongo.connection.collection("v2_categories").insertOne({ ...scope, _id: categoryId, code: "TEST", name: "Test" });
     await mongo.connection.collection("v2_skus").insertOne({ ...scope, _id: skuId, code: "SKU-TEST", name: "Món thử", businessLineId, categoryId, salesUnit: "box", fulfillmentMode: "preproduced" });
     await mongo.connection.collection("v2_sku_prices").insertOne({ ...scope, skuId, locationId: null, unitPriceVnd: 20_000, effectiveFrom: new Date("2026-01-01"), effectiveTo: null });
-    await mongo.connection.collection("products").insertOne({ code: "SKU-TEST", fullCost: 12_000 });
+    await mongo.connection.collection("products").insertOne({ code: "SKU-TEST", variableCost: 12_000, allocatedFixedCost: 700, fullCost: 12_700 });
     assert.equal((await catalog.listCatalogSkus(context)).skus[0].canSell, true);
     const draft = await sales.saveSalesDayDraft(context, "2026-10-22", saveSalesDayDraftSchema.parse({
       version: 0, idempotencyKey: "sales-without-stock", lines: [{ skuId: String(skuId), quantity: 3 }], payments: { cashVnd: 60_000 },

@@ -95,6 +95,10 @@ và membership, rồi bật `AUTH_ENFORCEMENT=enabled`. Owner, staff và viewer 
 `AUTH_ENFORCEMENT` trong maintenance window sau migration và trước khi bắt đầu
 ghi nhận nghiệp vụ v2. `/sales` luôn dùng form chốt tiền đơn giản: ngày, tiền mặt và chuyển khoản; không nhập sản lượng SKU.
 
+**Tài chính → Quản lý thu chi** dùng tài khoản chủ tiệm cho sổ cá nhân và gia đình
+trên môi trường triển khai, kể cả khi proxy legacy chưa bật. Chế độ phát triển
+trên localhost với MongoDB local cho phép kiểm thử sổ bằng dữ liệu mẫu.
+
 ## Phân tích và import Excel
 
 Workbook nguồn nằm tại `data/source.xlsx`.
@@ -191,6 +195,17 @@ mật khẩu và mã `AUTH_BOOTSTRAP_TOKEN` lấy tại server để tạo chủ
 Nếu đã có owner, dùng tài khoản hiện tại; không tạo lại. Xóa mã bootstrap khỏi
 môi trường server sau khi thiết lập. Khi deploy, cấu hình các biến tương ứng
 trên server và `BETTER_AUTH_URL` theo domain admin.
+
+### Chi phí cố định
+
+Tại **Chi phí → Chi phí cố định**, nhập khoản chi, số tiền, đối tượng
+và ngày ghi đầu tiên. Chọn **Chi phí cơ sở vật chất** cho các khoản như tiền thuê mặt bằng.
+Khoản chi được ghi hằng tháng ở trạng thái **Chưa thanh toán**.
+Nếu tháng ngắn hơn ngày đã chọn, hệ thống ghi vào ngày cuối tháng.
+
+Đặt `CRON_SECRET` trong môi trường Production trước khi deploy Vercel. Lịch
+trong `vercel.json` chạy hằng ngày theo giờ Việt Nam kể cả khi trang đang đóng.
+Lịch sẽ ghi bù các kỳ đến hạn nếu lần chạy trước bị bỏ lỡ.
 
 ### Đăng nhập sau khi deploy Vercel
 

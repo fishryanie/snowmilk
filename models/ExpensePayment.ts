@@ -19,6 +19,8 @@ const ExpensePaymentLineSchema = new Schema(
 const ExpensePaymentSchema = new Schema(
   {
     paidAt: { type: Date, required: true, index: true },
+    settlementKey: { type: String },
+    completedAt: { type: Date },
     provider: { type: String, trim: true, required: true },
     fundingSource: {
       type: String,
@@ -31,6 +33,13 @@ const ExpensePaymentSchema = new Schema(
   },
   schemaOptions,
 );
+
+ExpensePaymentSchema.index({ settlementKey: 1 }, { unique: true, sparse: true });
+// Older payment records can contain duplicates. Apply the invariant to all new batches.
+ExpensePaymentSchema.index({ "lines.expenseId": 1 }, {
+  unique: true,
+  partialFilterExpression: { settlementKey: { $exists: true } },
+});
 
 export const ExpensePayment =
   mongoose.models.ExpensePayment ??

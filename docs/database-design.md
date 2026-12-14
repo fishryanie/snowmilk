@@ -74,6 +74,23 @@ Một document cho mỗi ngày Việt Nam, chỉ có `_id`, `saleDate`, `cashRec
 
 Ánh xạ sheet `Đầu tư & Tài sản`: vốn đầu tư, `fundingSource`, giá trị còn lại, thời gian sử dụng, khấu hao tháng và trạng thái. Tài sản cũ không có nguồn tiền được coi là `owner_capital`.
 
+### Nguồn thu và nhóm chi
+
+`financesources` lưu mã nguồn, tên, chiều giao dịch (`income` hoặc `expense`) và phạm vi (`business` hoặc `personal`). Chỉ chủ tiệm được thêm nguồn. Mỗi tên sau khi chuẩn hóa là duy nhất trong cùng chiều giao dịch. Máy chủ kiểm tra chiều và lấy phạm vi từ nguồn khi ghi. Quyền xem sổ cá nhân áp dụng cho cả tên nguồn, từng giao dịch, tổng và biểu đồ.
+
+| Dữ liệu gốc | Chiều | Nguồn / nhóm |
+| --- | --- | --- |
+| `sales` | Thu | Tiệm sữa, tính từ tiền mặt và chuyển khoản |
+| `revenues` | Thu | Các nguồn doanh thu bổ sung, theo `financeSourceId` và `revenueDate` |
+| `purchases` | Chi | Nhập hàng bán sữa, theo `totalAmount` |
+| `equipment` | Chi | Cơ sở vật chất, theo `totalAmount` |
+| `expenses` | Chi | Theo `financeSourceId`, gồm cả vận hành tiệm, chi cá nhân và nhóm tự tạo |
+| `fixedexpenses` | Lịch | Sinh khoản chi mang cùng mã nhóm khi đến hạn |
+
+`GET /api/reports/dashboard` cộng trực tiếp các chứng từ gốc. Mỗi nguồn có số khoản, số tiền và chuỗi theo ngày. Tổng chi phí tính theo ngày phát sinh. Dòng tiền tính theo ngày thực trả `paidAt`, mặc định dùng ngày phát sinh với khoản cũ đã trả. Tiệt trùng thuộc nhóm nhập hàng. Chỉ cộng tiền hàng trên phiếu và khoản dịch vụ một lần, không cộng lại `inventoryCostAmount` hay phiếu thanh toán. `fundingSource` cho biết tiền dùng để trả đến từ đâu và độc lập với nhóm chi. Tiền bán sữa lũy kế và chỉ số thu hồi vốn vẫn giới hạn trong hoạt động tiệm sữa.
+
+Trước khi triển khai trên một cơ sở dữ liệu cũ, sao lưu bằng `bun run db:backup`, xem trước bằng `bun run db:finance-sources` và chạy `bun run db:finance-sources --apply`. Chạy lại sẽ bỏ qua bản ghi đã phân loại. Bản ghi `family` thuộc phạm vi cá nhân. Nếu từng có thu nhập ghi trong `expenses`, lệnh chuyển sang `revenues` trong một giao dịch MongoDB có giữ nguyên mã chứng từ. Trường hợp này cần replica set hoặc Atlas.
+
 ### `expenses`
 
 Chi phí ngoài nhập hàng/tài sản: điện, nước, mặt bằng, vận chuyển, marketing, sửa chữa hoặc khác. Mỗi chi phí ghi `paymentStatus` (`paid` hoặc `unpaid`) và `fundingSource`; bản ghi cũ không có trạng thái được coi là `paid`, không có nguồn tiền được coi là `owner_capital`. Chi phí tiệt trùng tự sinh từ phiếu nhập có `sourceType=purchase_sterilization`, `sourcePurchaseId`, `provider` và `accountingTreatment=inventory_cost`; nó là công nợ nhưng không được trừ thêm khỏi lợi nhuận sau khi đã đưa vào giá vốn mua hàng.
@@ -82,13 +99,9 @@ Chi phí ngoài nhập hàng/tài sản: điện, nước, mặt bằng, vận c
 
 Chứng từ gom các khoản tiệt trùng được thanh toán cùng lúc. Lưu ngày trả, bên nhận, nguồn tiền, tổng số lít, tổng tiền và `lines[]` tham chiếu từng expense/phiếu nhập. Một lần thanh toán có thể chốt nhiều khoản cuối tuần; các expense tương ứng được chuyển sang `paid` và lưu `paymentId`, `paidAt`.
 
-### `payrollperiodsettlements`
-
-Snapshot quỹ lương sau khi tháng kết thúc: lưu kỳ `YYYY-MM`, ngày chốt, doanh thu/nhập hàng/chi phí/tài sản trong kỳ, số lũy kế, cấu hình khoản trích trong kỳ (`reserveContributions`), số dư từng quỹ sau khi trích (`reserveFunds`), tổng số dư quỹ giữ lại, tổng tiền sạch được chia và snapshot tỷ lệ/số tiền của từng nhân sự. `period` là duy nhất; dữ liệu tháng hiện tại chỉ được tính tạm thời và chưa ghi collection.
-
 ### `settings`
 
-Key-value cho các tham số từ sheet `Thiết lập` và cấu hình danh sách quỹ lương theo tháng với key `payroll_reserve_funds:YYYY-MM`. Mỗi quỹ có mã ổn định, tên, chế độ `fixed` hoặc `monthly`, và số tiền; tháng không có bản ghi riêng sẽ kế thừa cấu hình gần nhất.
+Key-value cho các tham số vận hành từ sheet `Thiết lập`.
 
 ### `importlogs`
 

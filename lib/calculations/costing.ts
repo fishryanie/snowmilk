@@ -16,6 +16,19 @@ export function calculateProductCost(input: CostInputs) {
   return { directCost, overheadCost, variableCost, fullCost };
 }
 
+export function applySellingFixedCost(cost: {
+  variableCost?: number | null;
+  allocatedFixedCost?: number | null;
+  fullCost?: number | null;
+}, allocatedFixedCost: number) {
+  // Older records can have only a full cost and an allocation that included depreciation.
+  const variableCost = (cost.variableCost ?? 0) > 0
+    ? Number(cost.variableCost)
+    : Math.max(0, (cost.fullCost ?? 0) - (cost.allocatedFixedCost ?? 0));
+  const allocation = variableCost > 0 ? allocatedFixedCost : 0;
+  return { variableCost, allocatedFixedCost: allocation, fullCost: variableCost + allocation };
+}
+
 export function calculateIngredientCost(
   quantity: number,
   unitCost: number,

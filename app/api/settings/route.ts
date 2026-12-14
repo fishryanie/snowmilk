@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { apiError, apiSuccess, errorMessage } from "@/lib/api-response";
 import { connectMongo } from "@/lib/mongodb";
-import { editableSettingDefinitions } from "@/lib/settings";
+import { editableSettingDefinitions, sellingFixedCostPerCup } from "@/lib/settings";
 import { Equipment } from "@/models/Equipment";
 import { Setting } from "@/models/Setting";
 import { recalculateProductCosts } from "@/services/resource.service";
@@ -49,12 +49,7 @@ async function calculatedSettings(
   }
 
   const monthlyDepreciation = depreciation[0]?.value ?? 0;
-  const expectedCups = values.get("so_ly_du_kien_thang") ?? 0;
-  const fixedCost = values.get("chi_phi_co_dinh_thang_d") ?? 0;
-  const allocation =
-    expectedCups > 0
-      ? (fixedCost + monthlyDepreciation) / expectedCups
-      : 0;
+  const allocation = sellingFixedCostPerCup(values);
 
   return [
     ...editableSettingDefinitions.map((setting) => ({
@@ -72,8 +67,8 @@ async function calculatedSettings(
       editable: false,
     },
     {
-      key: "phan_bo_co_dinh_khau_hao_ly_d",
-      label: "Phân bổ cố định + khấu hao/ly",
+      key: "phan_bo_chi_phi_ban_sua_ly_d",
+      label: "Chi phí cố định bán sữa/ly",
       value: allocation,
       unit: "đ/ly",
       editable: false,

@@ -1,3 +1,6 @@
+import { applySellingFixedCost } from "./calculations/costing";
+import { calculateDivestmentSuggestion } from "./calculations/divestment-suggestion";
+
 export const workbookProducts = [
   { id: "M-OREO", code: "M-OREO", name: "Oreo - Size M", toppingName: "Oreo", sizeName: "Size M", sellingPrice: 35_000, milkMl: 400, toppingGrams: 15, milkBatchCode: "ME-003", milkBatchName: "6L", milkCost: 12_762.4738, toppingCost: 3_562.5, packagingCost: 900, overheadCost: 861.2487, variableCost: 18_086.2225, allocatedFixedCost: 91.3639, fullCost: 18_177.5864, isActive: true },
   { id: "L-OREO", code: "L-OREO", name: "Oreo - Size L", toppingName: "Oreo", sizeName: "Size L", sellingPrice: 40_000, milkMl: 550, toppingGrams: 15, milkBatchCode: "ME-003", milkBatchName: "6L", milkCost: 17_548.4015, toppingCost: 3_562.5, packagingCost: 900, overheadCost: 1_100.5451, variableCost: 23_111.4465, allocatedFixedCost: 91.3639, fullCost: 23_202.8104, isActive: true },
@@ -9,7 +12,7 @@ export const workbookProducts = [
   { id: "L-SC", code: "L-SC", name: "Sữa chua sấy - Size L", toppingName: "Sữa chua sấy", sizeName: "Size L", sellingPrice: 40_000, milkMl: 550, toppingGrams: 15, milkBatchCode: "ME-003", milkBatchName: "6L", milkCost: 17_548.4015, toppingCost: 4_855.5, packagingCost: 900, overheadCost: 1_165.1951, variableCost: 24_469.0965, allocatedFixedCost: 91.3639, fullCost: 24_560.4604, isActive: true, hasCostWarning: false },
   { id: "M-CHOCO", code: "M-CHOCO", name: "Choco Ball - Size M", toppingName: "Choco Ball", sizeName: "Size M", sellingPrice: 35_000, milkMl: 400, toppingGrams: 15, milkBatchCode: "ME-003", milkBatchName: "6L", milkCost: 12_762.4738, toppingCost: 4_280, packagingCost: 900, overheadCost: 897.1237, variableCost: 18_839.5975, allocatedFixedCost: 91.3639, fullCost: 18_930.9614, isActive: true, hasCostWarning: false },
   { id: "L-CHOCO", code: "L-CHOCO", name: "Choco Ball - Size L", toppingName: "Choco Ball", sizeName: "Size L", sellingPrice: 40_000, milkMl: 550, toppingGrams: 15, milkBatchCode: "ME-003", milkBatchName: "6L", milkCost: 17_548.4015, toppingCost: 4_280, packagingCost: 900, overheadCost: 1_136.4201, variableCost: 23_864.8215, allocatedFixedCost: 91.3639, fullCost: 23_956.1854, isActive: true, hasCostWarning: false },
-];
+].map((product) => ({ ...product, ...applySellingFixedCost(product, 0) }));
 
 export const workbookSizes = [
   { id: "M", code: "M", name: "Size M", milkMl: 400, cupSetName: "Bộ ly", sellingPrice: 35_000, isActive: true },
@@ -44,7 +47,7 @@ export const workbookBatches = [
 ];
 
 export const workbookDashboard = {
-  kpis: { revenue: 0, snowMilkRevenue: 0, freshMilkRevenue: 0, freshMilkBottleCount: 0, totalCups: 0, businessCashBalance: 0, purchaseTotal: 2_677_500, expenseTotal: 0, payrollTotal: 0, variableCost: 0, allocatedFixedCost: 0, estimatedProfit: 0, averageCostPerCup: 0, investmentTotal: 5_314_700, withdrawnTotal: 0, remainingCapital: 5_314_700, capitalRecoveryRate: 0, capitalRecoveryBalance: -5_314_700, estimatedSalesDays: 0, cashIn: 0, cashOut: 5_314_700, netCashFlow: -5_314_700, equipmentTotal: 2_637_200, averageDailyCashOut: 253_080.9524, positiveCashFlowDays: 0, activeCashFlowDays: 1 },
+  kpis: { revenue: 0, snowMilkRevenue: 0, freshMilkRevenue: 0, freshMilkBottleCount: 0, totalCups: 0, businessCashBalance: 0, purchaseTotal: 2_677_500, expenseTotal: 0, variableCost: 0, allocatedFixedCost: 0, estimatedProfit: 0, averageCostPerCup: 0, investmentTotal: 5_314_700, withdrawnTotal: 0, remainingCapital: 5_314_700, capitalRecoveryRate: 0, capitalRecoveryBalance: -5_314_700, estimatedSalesDays: 0, cashIn: 0, cashOut: 5_314_700, netCashFlow: -5_314_700, equipmentTotal: 2_637_200, facilityExpenseTotal: 0, facilitiesCashOut: 2_637_200, milkSalesCashOut: 2_677_500, averageDailyCashOut: 253_080.9524, positiveCashFlowDays: 0, activeCashFlowDays: 1 },
   divestmentSuggestion: calculateDivestmentSuggestion({
     cumulativeCashIn: 0,
     cumulativeCashOut: 5_314_700,
@@ -55,7 +58,6 @@ export const workbookDashboard = {
     periodDays: 21,
     salesDays: 0,
   }),
-  daily: [{ date: "2026-07-21", revenue: 0, snowMilkRevenue: 0, freshMilkRevenue: 0, freshMilkBottleCount: 0, cups: 0, purchaseTotal: 2_677_500, expenseTotal: 0, equipmentTotal: 490_000, payrollTotal: 0, cashIn: 0, cashOut: 3_167_500, netCashFlow: -3_167_500 }],
+  daily: [{ date: "2026-07-21", revenue: 0, snowMilkRevenue: 0, freshMilkRevenue: 0, freshMilkBottleCount: 0, cups: 0, purchaseTotal: 2_677_500, expenseTotal: 0, equipmentTotal: 490_000, cashIn: 0, cashOut: 3_167_500, netCashFlow: -3_167_500 }],
   products: [] as Array<{ product: string; cups: number; revenue: number }>,
 };
-import { calculateDivestmentSuggestion } from "./calculations/divestment-suggestion";

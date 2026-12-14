@@ -1,8 +1,23 @@
 import { describe, expect, test } from "bun:test";
 import {
+  applySellingFixedCost,
   calculateIngredientCostWithUnits,
   calculatePurchasePricing,
 } from "./costing";
+
+describe("selling cost allocation", () => {
+  test("replaces a stored depreciation-inclusive allocation with the selling allocation", () => {
+    expect(applySellingFixedCost({ variableCost: 12_000, allocatedFixedCost: 600, fullCost: 12_600 }, 200))
+      .toEqual({ variableCost: 12_000, allocatedFixedCost: 200, fullCost: 12_200 });
+    expect(applySellingFixedCost({ allocatedFixedCost: 600, fullCost: 12_600 }, 200).fullCost)
+      .toBe(12_200);
+  });
+
+  test("does not turn an allocation alone into a valid selling cost", () => {
+    expect(applySellingFixedCost({ variableCost: 0, allocatedFixedCost: 600, fullCost: 600 }, 200).fullCost)
+      .toBe(0);
+  });
+});
 
 describe("ingredient costing", () => {
   test("converts recipe grams to a kilogram cost unit", () => {

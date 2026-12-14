@@ -9,3 +9,8 @@ export const dailySaleSchema = z.strictObject({
   bankTransferReceived: money,
   overwrite: z.boolean().optional().default(false),
 });
+
+export const updateDailySaleSchema = dailySaleSchema.omit({ overwrite: true }).extend({
+  saleId: z.string().regex(/^[a-f\d]{24}$/i),
+  originalSaleDate: z.iso.datetime({ precision: 3 }),
+});

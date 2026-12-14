@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { dailySaleSchema } from './sales';
+import { dailySaleSchema, updateDailySaleSchema } from './sales';
 
 const sale = { saleDate: '2026-08-08', cashReceived: 700_000, bankTransferReceived: 500_000 };
 
@@ -20,5 +20,16 @@ describe('simple daily closing validation', () => {
     for (const key of ['batchId', 'freshMilkBottleCount', 'productQuantities', 'note', 'netRevenue', 'totalVariableCost', 'estimatedProfit']) {
       expect(dailySaleSchema.safeParse({ ...sale, [key]: 1 }).success).toBe(false);
     }
+  });
+  test('requires the existing record and its original timestamp when changing the date', () => {
+    const update = {
+      ...sale,
+      saleId: '507f1f77bcf86cd799439011',
+      originalSaleDate: '2026-08-06T17:00:00.000Z',
+    };
+    expect(updateDailySaleSchema.parse(update)).toEqual(update);
+    expect(updateDailySaleSchema.safeParse(sale).success).toBe(false);
+    expect(updateDailySaleSchema.safeParse({ ...update, originalSaleDate: '2026-08-07' }).success).toBe(false);
+    expect(updateDailySaleSchema.safeParse({ ...update, overwrite: true }).success).toBe(false);
   });
 });

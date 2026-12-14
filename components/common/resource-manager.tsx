@@ -55,6 +55,8 @@ const { Text } = Typography;
 export type ResourceField = {
   key: string;
   label: string;
+  advanced?: boolean;
+  mobileTag?: boolean;
   type?:
     | "text"
     | "number"
@@ -230,6 +232,7 @@ function mobileFieldPriority(field: ResourceField) {
 
 export function ResourceManager({
   resource,
+  listUrl = `/api/${resource}`,
   fields,
   initialData,
   addLabel,
@@ -245,12 +248,16 @@ export function ResourceManager({
   selectionQuantityField,
   selectionQuantityLabel = "Tổng số lượng",
   selectionQuantitySuffix = "",
+  selectionModeLabel,
+  canSelectRecord,
+  matchesList,
   selectionActionLabel,
   selectionActionConfirmTitle,
   onSelectionAction,
   onEditorValuesChange,
 }: {
   resource: string;
+  listUrl?: string;
   fields: ResourceField[];
   initialData: ResourceRecord[];
   addLabel: string;
@@ -268,6 +275,9 @@ export function ResourceManager({
   selectionQuantityField?: string;
   selectionQuantityLabel?: string;
   selectionQuantitySuffix?: string;
+  selectionModeLabel?: string;
+  canSelectRecord?: (record: ResourceRecord) => boolean;
+  matchesList?: (record: ResourceRecord) => boolean;
   selectionActionLabel?: string;
   selectionActionConfirmTitle?: string;
   onSelectionAction?: (
@@ -285,11 +295,15 @@ export function ResourceManager({
   const [saving, setSaving] = useState(false);
   const [mobilePage, setMobilePage] = useState(1);
   const [selectedRowKeys, setSelectedRowKeys] = useState<Key[]>([]);
+  const [selectionOpen, setSelectionOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [runningSelectionAction, setRunningSelectionAction] = useState(false);
   const saveInFlightRef = useRef(false);
   const [form] = Form.useForm();
-  const url = `/api/${resource}${query ? `?q=${encodeURIComponent(query)}` : ""}`;
+  const url = query
+    ? `${listUrl}${listUrl.includes("?") ? "&" : "?"}q=${encodeURIComponent(query)}`
+    : listUrl;
+  const selectionActive = selectionAmountField && (!selectionModeLabel || selectionOpen);
   const { data, loading, usingFallback, setData } = useApiData<ResourceRecord[]>(
     url,
     initialData,
@@ -309,6 +323,7 @@ export function ResourceManager({
       !field.hiddenInEditor &&
       matchesFieldCondition(field.visibleWhen, displayedValues),
   );
+  const advancedEditorFields = editorFields.filter((field) => field.advanced);
   const tableFields = fields.filter((field) => !field.hiddenInTable);
   const displayedRecords = useMemo(
     () =>
@@ -326,6 +341,7 @@ export function ResourceManager({
     tableFields[0];
   const codeField = tableFields.find((field) => field.key === "code");
   const categoryField = tableFields.find((field) => field.key === "category");
+  const mobileTagField = tableFields.find((field) => field.mobileTag);
   const dateField = tableFields.find((field) => field.type === "date");
   const mobileMetricFields = tableFields
     .filter(
@@ -333,6 +349,7 @@ export function ResourceManager({
         field.key !== primaryField?.key &&
         field.key !== codeField?.key &&
         field.key !== categoryField?.key &&
+        field.key !== mobileTagField?.key &&
         field.key !== dateField?.key,
     )
     .sort(
@@ -350,8 +367,9 @@ export function ResourceManager({
     safeMobilePage * mobilePageSize,
   );
   const displayedRecordKeys = useMemo(
-    () => displayedRecords.map(resourceRecordKey),
-    [displayedRecords],
+    () => (canSelectRecord ? displayedRecords.filter(canSelectRecord) : displayedRecords)
+      .map(resourceRecordKey),
+    [canSelectRecord, displayedRecords],
   );
   const selectedRowKeySet = useMemo(
     () => new Set(selectedRowKeys),
@@ -439,7 +457,7 @@ export function ResourceManager({
     setEditing(record ?? null);
     const values = record ? { ...record } : {};
     for (const field of fields) {
-      if (values[field.key] === undefined) {
+      if (values[field.key] === undefined || (values[field.key] === null && field.legacyValue !== undefined)) {
         values[field.key] = record
           ? field.legacyValue
           : field.defaultValue;
@@ -593,15 +611,17 @@ export function ResourceManager({
         data?: ResourceRecord;
       };
       if (!body.success || !body.data) throw new Error(body.message);
-      setData((current) =>
-        id
-          ? current.map((item) =>
-              (item.id ?? item._id) === id
-                ? { ...item, ...(body.data as ResourceRecord) }
-                : item,
-            )
-          : [body.data as ResourceRecord, ...current],
-      );
+      const saved = body.data;
+      setData((current) => {
+        if (matchesList && !matchesList(saved)) {
+          return current.filter((item) => (item.id ?? item._id) !== id);
+        }
+        if (!id) return [saved, ...current];
+        return current.map((item) => (item.id ?? item._id) === id ? { ...item, ...saved } : item);
+      });
+      if (id && canSelectRecord && !canSelectRecord(saved)) {
+        setSelectedRowKeys((current) => current.filter((key) => key !== id));
+      }
       message.success(body.message);
       setModalOpen(false);
       form.resetFields();
@@ -636,6 +656,148 @@ export function ResourceManager({
     }
   }
 
+  function renderEditorField(field: ResourceField) {
+    return (
+      <Col
+        key={field.key}
+        xs={24}
+        md={
+          field.formSpan ??
+          (editorColumns === 2 && field.type !== "textarea"
+            ? 12
+            : 24)
+        }
+      >
+        <Form.Item
+          name={field.key}
+          label={field.label}
+          valuePropName={
+            field.type === "boolean" ? "checked" : "value"
+          }
+          rules={
+            field.required
+              ? [
+                  {
+                    required: true,
+                    message: `Vui lòng nhập ${field.label.toLowerCase()}`,
+                  },
+                ]
+              : undefined
+          }
+          extra={field.hint}
+        >
+          {field.type === "number" || field.type === "money" ? (
+            <InputNumber
+              min={field.min ?? 0}
+              style={{ width: "100%" }}
+              precision={
+                field.precision ??
+                (field.type === "money" ? 0 : undefined)
+              }
+              step={
+                field.step ??
+                (field.type === "money" ? 1_000 : undefined)
+              }
+              suffix={field.suffix}
+              disabled={isResourceFieldDisabled(
+                field,
+                displayedValues,
+              )}
+              formatter={
+                field.type === "money" ? formatVndInput : undefined
+              }
+              parser={
+                field.type === "money" ? parseVndInput : undefined
+              }
+              placeholder={
+                field.type === "money"
+                  ? "Ví dụ: 2.200.000"
+                  : undefined
+              }
+              inputMode={
+                field.type === "money" ? "numeric" : undefined
+              }
+            />
+          ) : field.type === "date" ? (
+            <DatePicker
+              format="DD/MM/YYYY"
+              style={{ width: "100%" }}
+              disabled={isResourceFieldDisabled(
+                field,
+                displayedValues,
+              )}
+            />
+          ) : field.type === "select" ? (
+            <Select
+              showSearch
+              optionFilterProp="label"
+              options={field.options?.map((option) =>
+                typeof option === "string"
+                  ? { value: option, label: option }
+                  : option,
+              )}
+              disabled={isResourceFieldDisabled(
+                field,
+                displayedValues,
+              )}
+            />
+          ) : field.type === "combobox" ? (
+            <AutoComplete
+              allowClear
+              options={field.options?.map((option) =>
+                typeof option === "string"
+                  ? { value: option, label: option }
+                  : option,
+              )}
+              filterOption={(inputValue, option) =>
+                String(option?.label ?? option?.value ?? "")
+                  .toLocaleLowerCase("vi")
+                  .includes(inputValue.toLocaleLowerCase("vi"))
+              }
+              disabled={isResourceFieldDisabled(
+                field,
+                displayedValues,
+              )}
+              placeholder="Chọn gợi ý hoặc nhập mục mới"
+            />
+          ) : field.type === "radio" ? (
+            <Radio.Group
+              block
+              buttonStyle="solid"
+              optionType="button"
+              options={field.options?.map((option) =>
+                typeof option === "string"
+                  ? { value: option, label: option }
+                  : { value: option.value, label: option.label },
+              )}
+              disabled={isResourceFieldDisabled(
+                field,
+                displayedValues,
+              )}
+            />
+          ) : field.type === "boolean" ? (
+            field.booleanControl === "checkbox" ? (
+              <Checkbox>
+                {field.booleanLabel ?? field.label}
+              </Checkbox>
+            ) : (
+              <Switch />
+            )
+          ) : field.type === "textarea" ? (
+            <Input.TextArea rows={3} />
+          ) : (
+            <Input
+              disabled={isResourceFieldDisabled(
+                field,
+                displayedValues,
+              )}
+            />
+          )}
+        </Form.Item>
+      </Col>
+    );
+  }
+
   return (
     <>
       <Card className="surface-card table-card">
@@ -651,7 +813,19 @@ export function ResourceManager({
             />
             {usingFallback && <Tag color="blue">{fallbackLabel}</Tag>}
           </Space>
-          <Space>
+          <Space wrap>
+            {selectionModeLabel ? (
+              <Button
+                icon={<FilePdfOutlined />}
+                aria-expanded={selectionOpen}
+                onClick={() => {
+                  setSelectionOpen(!selectionOpen);
+                  setSelectedRowKeys([]);
+                }}
+              >
+                {selectionModeLabel}
+              </Button>
+            ) : null}
             <Button
               icon={<DownloadOutlined />}
               href={`/api/export/${resource}`}
@@ -664,7 +838,7 @@ export function ResourceManager({
             </Button>
           </Space>
         </div>
-        {selectionAmountField ? (
+        {selectionActive ? (
           <div className="resource-selection-bar">
             <div className="resource-selection-heading">
               <span className="resource-selection-icon" aria-hidden="true">
@@ -753,13 +927,14 @@ export function ResourceManager({
           columns={columns}
           dataSource={displayedRecords}
           rowSelection={
-            selectionAmountField
+            selectionActive
               ? {
                   selectedRowKeys,
                   onChange: setSelectedRowKeys,
                   columnWidth: 44,
                   preserveSelectedRowKeys: true,
                   getCheckboxProps: (record) => ({
+                    disabled: canSelectRecord ? !canSelectRecord(record) : undefined,
                     "aria-label": `Chọn ${String(
                       primaryField
                         ? (record[primaryField.key] ?? "bản ghi")
@@ -788,7 +963,7 @@ export function ResourceManager({
                 key={key}
               >
                 <div className="resource-mobile-card-topline">
-                  {selectionAmountField ? (
+                  {selectionActive && (!canSelectRecord || canSelectRecord(record)) ? (
                     <Checkbox
                       className="resource-mobile-card-checkbox"
                       checked={selectedRowKeySet.has(key)}
@@ -814,6 +989,9 @@ export function ResourceManager({
                           : "Bản ghi"}
                       </div>
                       <Space size={6} wrap>
+                        {mobileTagField
+                          ? renderResourceValue(mobileTagField, record[mobileTagField.key], record)
+                          : null}
                         {codeField && codeField.key !== primaryField?.key ? (
                           <Tag>{String(record[codeField.key] ?? "—")}</Tag>
                         ) : null}
@@ -946,146 +1124,14 @@ export function ResourceManager({
           style={{ marginTop: 20 }}
         >
           <Row gutter={16}>
-            {editorFields.map((field) => (
-                <Col
-                  key={field.key}
-                  xs={24}
-                  md={
-                    field.formSpan ??
-                    (editorColumns === 2 && field.type !== "textarea"
-                      ? 12
-                      : 24)
-                  }
-                >
-                  <Form.Item
-                    name={field.key}
-                    label={field.label}
-                    valuePropName={
-                      field.type === "boolean" ? "checked" : "value"
-                    }
-                    rules={
-                      field.required
-                        ? [
-                            {
-                              required: true,
-                              message: `Vui lòng nhập ${field.label.toLowerCase()}`,
-                            },
-                          ]
-                        : undefined
-                    }
-                    extra={field.hint}
-                  >
-                    {field.type === "number" || field.type === "money" ? (
-                      <InputNumber
-                        min={field.min ?? 0}
-                        style={{ width: "100%" }}
-                        precision={
-                          field.precision ??
-                          (field.type === "money" ? 0 : undefined)
-                        }
-                        step={
-                          field.step ??
-                          (field.type === "money" ? 1_000 : undefined)
-                        }
-                        addonAfter={field.suffix}
-                        disabled={isResourceFieldDisabled(
-                          field,
-                          displayedValues,
-                        )}
-                        formatter={
-                          field.type === "money" ? formatVndInput : undefined
-                        }
-                        parser={
-                          field.type === "money" ? parseVndInput : undefined
-                        }
-                        placeholder={
-                          field.type === "money"
-                            ? "Ví dụ: 2.200.000"
-                            : undefined
-                        }
-                        inputMode={
-                          field.type === "money" ? "numeric" : undefined
-                        }
-                      />
-                    ) : field.type === "date" ? (
-                      <DatePicker
-                        format="DD/MM/YYYY"
-                        style={{ width: "100%" }}
-                        disabled={isResourceFieldDisabled(
-                          field,
-                          displayedValues,
-                        )}
-                      />
-                    ) : field.type === "select" ? (
-                      <Select
-                        showSearch
-                        optionFilterProp="label"
-                        options={field.options?.map((option) =>
-                          typeof option === "string"
-                            ? { value: option, label: option }
-                            : option,
-                        )}
-                        disabled={isResourceFieldDisabled(
-                          field,
-                          displayedValues,
-                        )}
-                      />
-                    ) : field.type === "combobox" ? (
-                      <AutoComplete
-                        allowClear
-                        options={field.options?.map((option) =>
-                          typeof option === "string"
-                            ? { value: option, label: option }
-                            : option,
-                        )}
-                        filterOption={(inputValue, option) =>
-                          String(option?.label ?? option?.value ?? "")
-                            .toLocaleLowerCase("vi")
-                            .includes(inputValue.toLocaleLowerCase("vi"))
-                        }
-                        disabled={isResourceFieldDisabled(
-                          field,
-                          displayedValues,
-                        )}
-                        placeholder="Chọn gợi ý hoặc nhập mục mới"
-                      />
-                    ) : field.type === "radio" ? (
-                      <Radio.Group
-                        block
-                        buttonStyle="solid"
-                        optionType="button"
-                        options={field.options?.map((option) =>
-                          typeof option === "string"
-                            ? { value: option, label: option }
-                            : { value: option.value, label: option.label },
-                        )}
-                        disabled={isResourceFieldDisabled(
-                          field,
-                          displayedValues,
-                        )}
-                      />
-                    ) : field.type === "boolean" ? (
-                      field.booleanControl === "checkbox" ? (
-                        <Checkbox>
-                          {field.booleanLabel ?? field.label}
-                        </Checkbox>
-                      ) : (
-                        <Switch />
-                      )
-                    ) : field.type === "textarea" ? (
-                      <Input.TextArea rows={3} />
-                    ) : (
-                      <Input
-                        disabled={isResourceFieldDisabled(
-                          field,
-                          displayedValues,
-                        )}
-                      />
-                    )}
-                  </Form.Item>
-                </Col>
-              ))}
+            {editorFields.filter((field) => !field.advanced).map(renderEditorField)}
           </Row>
+          {advancedEditorFields.length > 0 ? (
+            <details className="resource-editor-details">
+              <summary>Thông tin thêm</summary>
+              <Row gutter={16}>{advancedEditorFields.map(renderEditorField)}</Row>
+            </details>
+          ) : null}
         </Form>
         {calculatedFields.length > 0 && (
           <Card
