@@ -56,6 +56,7 @@ export function permissionForRequest(
   method: string,
 ): Permission {
   const normalizedMethod = method.toUpperCase();
+  if (/^\/(?:api\/)?finance(?:\/|$)/.test(pathname)) return "finance:write";
   if (pathname.startsWith("/api/zalo-admin/")) {
     if (isReadMethod(normalizedMethod)) return "sales:read";
     return pathname.endsWith("/settings") || pathname.endsWith("/images") ? "settings:manage" : "sales:write";

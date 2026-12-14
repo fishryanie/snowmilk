@@ -15,6 +15,17 @@ export function isAuthEnforced(
   return authEnforcement(env) === "enabled";
 }
 
+export function financeRequiresSession(url: URL, env: Readonly<Record<string, string | undefined>> = process.env) {
+  const loopbackHosts = ["localhost", "127.0.0.1", "[::1]"];
+  if (isAuthEnforced(env) || env.NODE_ENV !== "development" || !loopbackHosts.includes(url.hostname)) return true;
+  try {
+    const database = new URL(env.MONGODB_URI ?? "");
+    return database.protocol !== "mongodb:" || !loopbackHosts.includes(database.hostname);
+  } catch {
+    return true;
+  }
+}
+
 export function assertAuthEnvironment(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ) {

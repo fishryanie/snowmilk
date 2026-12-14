@@ -16,6 +16,7 @@ import { Divestment } from "@/models/Divestment";
 import { Equipment } from "@/models/Equipment";
 import { Expense } from "@/models/Expense";
 import { paidExpenseFilter } from "@/lib/expense-payment-status";
+import { businessExpenseFilter } from "@/lib/finance";
 import { summarizeClosedPayrollFunds } from "@/lib/payroll";
 import { Purchase } from "@/models/Purchase";
 import { PayrollPeriodSettlement } from "@/models/PayrollPeriodSettlement";
@@ -116,7 +117,7 @@ async function buildClaimContext() {
           "purchaseDate code name category quantity unitPrice totalAmount fundingSource",
         )
         .lean<EquipmentRecord[]>(),
-      Expense.find(paidExpenseFilter)
+      Expense.find({ ...businessExpenseFilter, ...paidExpenseFilter })
         .select("amount fundingSource")
         .lean<ExpenseRecord[]>(),
       PayrollPeriodSettlement.find({})

@@ -1,9 +1,11 @@
 "use client";
 
-import { apiFetch } from "@/lib/api-client";
-
+import Link from "next/link";
+import { Space } from "antd";
 import { PageHeader } from "@/components/common/page-header";
-import { ResourceManager } from "@/components/common/resource-manager";
+import { ResourceManager, type ResourceField } from "@/components/common/resource-manager";
+import { FixedExpensesDrawer } from "@/components/expenses/fixed-expenses-drawer";
+import { apiFetch } from "@/lib/api-client";
 import {
   DEFAULT_LEGACY_EXPENSE_PAYMENT_STATUS,
   DEFAULT_NEW_EXPENSE_PAYMENT_STATUS,
@@ -18,6 +20,7 @@ import {
   MILK_STERILIZATION_EXPENSE_CATEGORY,
   milkSterilizationDescription,
 } from "@/lib/expense-categories";
+import { expenseLogUrl, expenseScopeOptions } from "@/lib/finance";
 
 function calculateSterilizationValues(
   changedValues: Record<string, unknown>,
@@ -38,6 +41,7 @@ function calculateSterilizationValues(
   return {
     amount: milkLiters * milkUnitPrice,
     description,
+    financeScope: "business",
   };
 }
 
@@ -45,6 +49,10 @@ type ExpenseSelectionRecord = Record<string, unknown> & {
   id?: string;
   _id?: string;
 };
+
+function canSelectExpense(record: ExpenseSelectionRecord) {
+  return record.financeScope == null || record.financeScope === "business";
+}
 
 async function settleSterilizationExpenses(records: ExpenseSelectionRecord[]) {
   const invalidRecord = records.find(
@@ -78,7 +86,7 @@ async function settleSterilizationExpenses(records: ExpenseSelectionRecord[]) {
   };
 }
 
-const fields = [
+const fields: ResourceField[] = [
   {
     key: "expenseDate",
     label: "Ngày",
@@ -91,9 +99,19 @@ const fields = [
     label: "Nhóm chi phí",
     type: "combobox" as const,
     options: [...EXPENSE_CATEGORY_OPTIONS],
-    hint: "Chọn một nhóm gợi ý hoặc tự nhập nhóm chi phí mới.",
     disabledWhenPresent: "sourcePurchaseId",
     required: true,
+  },
+  {
+    key: "financeScope",
+    label: "Tính cho",
+    type: "radio",
+    options: [...expenseScopeOptions],
+    defaultValue: "business",
+    legacyValue: "business",
+    mobileTag: true,
+    disabledWhenPresent: "sourcePurchaseId",
+    disabledWhen: { field: "category", equals: MILK_STERILIZATION_EXPENSE_CATEGORY },
   },
   {
     key: "description",
@@ -102,13 +120,13 @@ const fields = [
       field: "category",
       equals: MILK_STERILIZATION_EXPENSE_CATEGORY,
     },
-    hint: "Tự động gán khi chọn Tiệt trùng sữa",
     disabledWhenPresent: "sourcePurchaseId",
     required: true,
   },
   {
     key: "provider",
     label: "Bên tiệt trùng",
+    hiddenInTable: true,
     visibleWhen: {
       field: "category",
       equals: MILK_STERILIZATION_EXPENSE_CATEGORY,
@@ -152,7 +170,6 @@ const fields = [
       field: "category",
       equals: MILK_STERILIZATION_EXPENSE_CATEGORY,
     },
-    hint: "Tự động tính khi chọn Tiệt trùng sữa",
     disabledWhenPresent: "sourcePurchaseId",
     required: true,
   },
@@ -160,11 +177,14 @@ const fields = [
     key: "paidAt",
     label: "Ngày thanh toán",
     type: "date" as const,
-    hiddenInEditor: true,
+    advanced: true,
+    hiddenInTable: true,
+    visibleWhen: { field: "paymentStatus", equals: "paid" },
+    disabledWhenPresent: "paymentId",
   },
   {
     key: "paymentStatus",
-    label: "Trạng thái",
+    label: "Thanh toán",
     type: "radio" as const,
     options: EXPENSE_PAYMENT_STATUS_OPTIONS,
     defaultValue: DEFAULT_NEW_EXPENSE_PAYMENT_STATUS,
@@ -179,22 +199,15 @@ const fields = [
     options: PURCHASE_FUNDING_SOURCE_OPTIONS,
     defaultValue: "sales_revenue",
     legacyValue: DEFAULT_LEGACY_PURCHASE_FUNDING_SOURCE,
-    missingWarningLabel: "Chưa ghi nguồn tiền",
-    required: true,
-  },
-  {
-    key: "isRecurring",
-    label: "Định kỳ",
-    type: "boolean" as const,
-    defaultValue: false,
-    booleanControl: "checkbox" as const,
-    booleanLabel: "Đây là chi phí định kỳ",
+    advanced: true,
+    hiddenInTable: true,
   },
   {
     key: "note",
     label: "Ghi chú",
     type: "textarea" as const,
     formSpan: 12 as const,
+    advanced: true,
     hiddenInTable: true,
   },
 ];
@@ -203,17 +216,27 @@ export default function ExpensesPage() {
   return (
     <div className="page-wrap">
       <PageHeader
-        title="Chi phí"
-        description="Chi phí phát sinh ngoài tiền nhập nguyên liệu và tài sản đầu tư, kèm trạng thái và nguồn tiền thanh toán."
+        title="Chi phí bán sữa"
+        description="Ghi chi phí của tiệm và cá nhân."
+        actions={
+          <Space wrap>
+            <Link href="/finance">Xem tổng thu chi</Link>
+            <FixedExpensesDrawer />
+          </Space>
+        }
       />
       <ResourceManager
         resource="expenses"
+        listUrl={expenseLogUrl}
         fields={fields}
         initialData={[]}
+        fallbackLabel="Không tải được chi phí"
         addLabel="Thêm chi phí"
         editorColumns={2}
         selectionAmountField="amount"
-        selectionTitle="Danh sách chi phí"
+        selectionModeLabel="Hóa đơn"
+        selectionTitle="Hóa đơn chi phí"
+        canSelectRecord={canSelectExpense}
         selectionPdfExportUrl="/api/export/expenses/pdf"
         selectionPdfFileName="hoa-don-chi-phi.pdf"
         selectionPdfLabel="Tạo hóa đơn PDF"

@@ -1,4 +1,5 @@
 import { prefetchApiData } from "@/lib/api-client";
+import { expenseLogUrl } from "@/lib/finance";
 import { vietnamDateKey } from "@/lib/vietnam-date";
 
 /** Keep these keys identical to the initial queries used by each workspace. */
@@ -16,7 +17,7 @@ export function routeDataUrls(path: string, v2 = false, now = new Date()): strin
       : [`/api/purchases?limit=500&from=${date}&to=${date}`, "/api/ingredients?limit=500"];
     case "/costing": return ["/api/products?limit=500", "/api/batches?limit=500"];
     case "/batches": return ["/api/batches?limit=500", "/api/ingredients?limit=500", "/api/settings"];
-    case "/expenses": return ["/api/expenses"];
+    case "/expenses": return [expenseLogUrl];
     case "/equipment": return ["/api/equipment"];
     case "/divestments": return ["/api/divestment-claims?v=0"];
     case "/payroll": return [dashboard, "/api/payroll/employees", "/api/payroll/withdrawals", "/api/payroll/periods"];

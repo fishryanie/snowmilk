@@ -936,6 +936,11 @@ body::before {
   padding: 0;
 }
 
+.resource-editor-details > summary {
+  cursor: pointer;
+  margin-block-end: 12px;
+}
+
 .table-toolbar {
   padding: 16px;
   display: flex;

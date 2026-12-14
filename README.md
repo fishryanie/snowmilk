@@ -192,6 +192,16 @@ Nếu đã có owner, dùng tài khoản hiện tại; không tạo lại. Xóa 
 môi trường server sau khi thiết lập. Khi deploy, cấu hình các biến tương ứng
 trên server và `BETTER_AUTH_URL` theo domain admin.
 
+### Chi phí cố định
+
+Tại **Chi phí bán sữa → Chi phí cố định**, nhập khoản chi, số tiền, đối tượng
+và ngày ghi đầu tiên. Khoản chi được ghi hằng tháng ở trạng thái **Chưa thanh toán**.
+Nếu tháng ngắn hơn ngày đã chọn, hệ thống ghi vào ngày cuối tháng.
+
+Đặt `CRON_SECRET` trong môi trường Production trước khi deploy Vercel. Lịch
+trong `vercel.json` chạy hằng ngày theo giờ Việt Nam kể cả khi trang đang đóng.
+Lịch sẽ ghi bù các kỳ đến hạn nếu lần chạy trước bị bỏ lỡ.
+
 ### Đăng nhập sau khi deploy Vercel
 
 Nếu thấy **“Địa chỉ admin chưa khớp cấu hình đăng nhập trên server.”**, kiểm tra

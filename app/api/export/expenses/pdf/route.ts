@@ -5,6 +5,7 @@ import { loadBusinessProfile } from "@/lib/business-profile.server";
 import { connectMongo } from "@/lib/mongodb";
 import { createExpensePdf, type ExpensePdfRecord } from "@/lib/expense-pdf";
 import { Expense } from "@/models/Expense";
+import { businessExpenseFilter } from "@/lib/finance";
 
 export const runtime = "nodejs";
 
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
 
     await connectMongo();
     const objectIds = parsed.data.ids.map((id) => new mongoose.Types.ObjectId(id));
-    const records = (await Expense.find({ _id: { $in: objectIds } })
+    const records = (await Expense.find({ ...businessExpenseFilter, _id: { $in: objectIds } })
       .select(
         "expenseDate category description milkLiters milkUnitPrice provider amount",
       )

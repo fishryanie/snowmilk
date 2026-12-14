@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { apiError, apiSuccess, errorMessage } from "@/lib/api-response";
 import { MILK_STERILIZATION_EXPENSE_CATEGORY } from "@/lib/expense-categories";
+import { businessExpenseFilter } from "@/lib/finance";
 import { connectMongo } from "@/lib/mongodb";
 import { vietnamDateKey, vietnamDayBoundary } from "@/lib/vietnam-date";
 import { Expense } from "@/models/Expense";
@@ -49,6 +50,7 @@ export async function POST(request: Request) {
       ? vietnamDayBoundary(parsed.data.paidAt, true)
       : vietnamDayBoundary(vietnamDateKey(new Date()), true);
     const expenses = (await Expense.find({
+      ...businessExpenseFilter,
       _id: { $in: parsed.data.ids },
       category: MILK_STERILIZATION_EXPENSE_CATEGORY,
       paymentStatus: "unpaid",
@@ -92,7 +94,7 @@ export async function POST(request: Request) {
         })),
       });
       await Expense.updateMany(
-        { _id: { $in: groupedExpenses.map((expense) => expense._id) } },
+        { ...businessExpenseFilter, _id: { $in: groupedExpenses.map((expense) => expense._id) } },
         {
           $set: {
             paymentStatus: "paid",
@@ -105,6 +107,7 @@ export async function POST(request: Request) {
     }
 
     const updatedExpenses = await Expense.find({
+      ...businessExpenseFilter,
       _id: { $in: parsed.data.ids },
     }).lean();
     return apiSuccess(

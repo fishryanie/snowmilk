@@ -18,6 +18,7 @@ import {
   resourceSearchFields,
 } from "@/lib/resource-registry";
 import { resolveSettingValue } from "@/lib/settings";
+import { businessExpenseFilter, expenseLogFilter } from "@/lib/finance";
 import {
   DEFAULT_LEGACY_PURCHASE_FUNDING_SOURCE,
   type PurchaseFundingSource,
@@ -575,6 +576,7 @@ async function linkedSterilizationExpense(purchase: {
   sterilizationExpenseId?: unknown;
 }) {
   return Expense.findOne({
+    ...businessExpenseFilter,
     $or: [
       ...(purchase.sterilizationExpenseId
         ? [{ _id: purchase.sterilizationExpenseId }]
@@ -655,6 +657,7 @@ async function syncSterilizationExpense(purchase: {
   if (!expense) {
     const purchaseDateKey = vietnamDateKey(new Date(purchase.purchaseDate));
     const matchingLegacyExpenses = await Expense.find({
+      ...businessExpenseFilter,
       category: MILK_STERILIZATION_EXPENSE_CATEGORY,
       sourcePurchaseId: { $exists: false },
       expenseDate: {
@@ -943,11 +946,19 @@ export async function recalculateProductCosts(
 
 export async function listResources(
   resource: ResourceName,
-  options: { query?: string; limit?: number; from?: string; to?: string } = {},
+  options: {
+    query?: string;
+    limit?: number;
+    from?: string;
+    to?: string;
+    includePersonalExpenses?: boolean;
+  } = {},
 ) {
   await connectMongo();
   const model = resourceModels[resource];
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = resource === "expenses"
+    ? { ...(options.includePersonalExpenses ? expenseLogFilter : businessExpenseFilter) }
+    : {};
   if (resource === "purchases" && (options.from || options.to)) {
     filter.purchaseDate = {
       ...(options.from ? { $gte: vietnamDayBoundary(options.from) } : {}),
@@ -959,7 +970,9 @@ export async function listResources(
       ? { purchaseDate: -1, createdAt: -1 }
       : resource === "divestments"
         ? { withdrawalDate: -1, createdAt: -1 }
-      : { createdAt: -1 };
+        : options.includePersonalExpenses && resource === "expenses"
+          ? { expenseDate: -1, createdAt: -1 }
+          : { createdAt: -1 };
   if (options.query) {
     filter.$or = resourceSearchFields[resource].map((field) => ({
       [field]: { $regex: options.query, $options: "i" },
@@ -971,6 +984,11 @@ export async function listResources(
     .limit(Math.min(options.limit ?? 250, 500))
     .batchSize(500)
     .lean();
+  if (resource === "expenses" && options.includePersonalExpenses) {
+    return (records as Array<Record<string, unknown>>).map((record) =>
+      record.financeScope === "family" ? { ...record, financeScope: "personal" } : record,
+    );
+  }
   if (resource === "purchases" && records.length > 0) {
     const purchases = records as Array<
       Record<string, unknown> & { _id: unknown; sterilizationExpenseId?: unknown }
@@ -980,6 +998,7 @@ export async function listResources(
       .map((purchase) => purchase.sterilizationExpenseId)
       .filter(Boolean);
     const expenses = await Expense.find({
+      ...businessExpenseFilter,
       $or: [
         { _id: { $in: expenseIds } },
         { sourcePurchaseId: { $in: purchaseIds } },
@@ -1071,6 +1090,7 @@ export async function createResource(
       if (options.inTransaction) throw error;
       if (purchase) {
         const linkedExpense = await Expense.findOne({
+          ...businessExpenseFilter,
           sourcePurchaseId: purchase._id,
         });
         const purchaseCreatedAt = new Date(
@@ -1122,10 +1142,10 @@ export async function createResource(
     return createIngredient(payload);
   }
   if (resource === "expenses") {
-    const paid = payload.paymentStatus === "paid";
+    const { paidAt, ...fields } = payload;
     return Expense.create({
-      ...payload,
-      ...(paid ? { paidAt: new Date() } : {}),
+      ...fields,
+      ...(fields.paymentStatus === "paid" ? { paidAt: paidAt ?? fields.expenseDate } : {}),
     });
   }
   return resourceModels[resource].create(payload);
@@ -1135,6 +1155,7 @@ export async function updateResource(
   resource: ResourceName,
   id: string,
   payload: Record<string, unknown>,
+  includePersonalExpenses = false,
 ) {
   await connectMongo();
   if (resource === "purchases") {
@@ -1266,13 +1287,24 @@ export async function updateResource(
     return size;
   }
   if (resource === "expenses") {
-    const existing = await Expense.findById(id).lean();
+    const filter = {
+      ...(includePersonalExpenses ? expenseLogFilter : businessExpenseFilter),
+      _id: id,
+    };
+    const existing = await Expense.findOne(filter).lean();
     if (!existing) return null;
+    const movingToPersonal = payload.financeScope === "personal" || payload.financeScope === "family";
+    const standaloneExpense = {
+      sourceType: { $ne: "purchase_sterilization" },
+      sourcePurchaseId: null,
+      paymentId: null,
+      accountingTreatment: { $ne: "inventory_cost" },
+      category: { $ne: MILK_STERILIZATION_EXPENSE_CATEGORY },
+    };
     const isPurchaseSterilization =
       existing.sourceType === "purchase_sterilization" &&
       Boolean(existing.sourcePurchaseId);
     if (
-      isPurchaseSterilization &&
       existing.paymentId &&
       payload.paymentStatus === "unpaid"
     ) {
@@ -1280,9 +1312,10 @@ export async function updateResource(
         "Khoản này đã nằm trong một lần thanh toán cuối tuần nên không thể chuyển lại thành Chưa thanh toán.",
       );
     }
+    const { paidAt, ...expenseFields } = payload;
     const editablePayload = isPurchaseSterilization
       ? {
-          ...payload,
+          ...expenseFields,
           category: existing.category,
           description: existing.description,
           milkLiters: existing.milkLiters,
@@ -1294,7 +1327,7 @@ export async function updateResource(
           sourcePurchaseId: existing.sourcePurchaseId,
           isRecurring: false,
         }
-      : payload;
+      : expenseFields;
     const keepsMilkDetails =
       editablePayload.milkLiters !== undefined &&
       editablePayload.milkUnitPrice !== undefined;
@@ -1302,12 +1335,14 @@ export async function updateResource(
       .paymentStatus;
     const paymentUpdate =
       paymentStatus === "paid"
-        ? { paidAt: existing.paidAt ?? new Date() }
+        ? { paidAt: existing.paymentId
+          ? (existing.paidAt ?? existing.expenseDate)
+          : (paidAt ?? existing.paidAt ?? (isExpensePaid(existing) ? existing.expenseDate : new Date())) }
         : paymentStatus === "unpaid"
           ? null
           : undefined;
-    return Expense.findByIdAndUpdate(
-      id,
+    const updated = await Expense.findOneAndUpdate(
+      { ...filter, ...(movingToPersonal ? standaloneExpense : {}) },
       keepsMilkDetails
         ? {
             $set: {
@@ -1333,6 +1368,10 @@ export async function updateResource(
           },
       { returnDocument: "after", runValidators: true },
     );
+    if (movingToPersonal && !updated) {
+      throw new Error("Chỉ có thể chuyển chi phí độc lập sang Cá nhân.");
+    }
+    return updated;
   }
   return resourceModels[resource].findByIdAndUpdate(id, payload, {
     returnDocument: "after",
@@ -1340,7 +1379,11 @@ export async function updateResource(
   });
 }
 
-export async function deleteResource(resource: ResourceName, id: string) {
+export async function deleteResource(
+  resource: ResourceName,
+  id: string,
+  includePersonalExpenses = false,
+) {
   await connectMongo();
   if (resource === "purchases") {
     const existing = await Purchase.findById(id);
@@ -1362,14 +1405,21 @@ export async function deleteResource(resource: ResourceName, id: string) {
     return purchase;
   }
   if (resource === "expenses") {
-    const expense = await Expense.findById(id).lean();
+    const filter = {
+      ...(includePersonalExpenses ? expenseLogFilter : businessExpenseFilter),
+      _id: id,
+    };
+    const expense = await Expense.findOne(filter).lean();
     if (!expense) return null;
     if (expense.sourceType === "purchase_sterilization") {
       throw new Error(
         "Chi phí này được tạo từ phiếu nhập sữa. Hãy sửa hoặc xóa tại trang Nhập hàng.",
       );
     }
-    return Expense.findByIdAndDelete(id);
+    if (expense.paymentId) {
+      throw new Error("Khoản chi đã nằm trong phiếu thanh toán.");
+    }
+    return Expense.findOneAndDelete({ ...filter, paymentId: null });
   }
   if (resource === "batches") {
     const referencedProduct = await Product.findOne({

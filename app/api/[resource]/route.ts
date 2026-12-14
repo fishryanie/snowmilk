@@ -1,4 +1,6 @@
 import { apiError, apiSuccess, errorMessage } from "@/lib/api-response";
+import { authErrorResponse } from "@/lib/auth/api";
+import { canAccessPersonalExpenses, requireFinanceAccess } from "@/lib/auth/finance";
 import {
   isResourceName,
   resourceSchemas,
@@ -7,6 +9,7 @@ import {
   createResource,
   listResources,
 } from "@/services/resource.service";
+import { recordDueFixedExpenses } from "@/services/fixed-expense.service";
 import { isVietnamDateKey } from "@/lib/vietnam-date";
 
 export async function GET(
@@ -31,13 +34,19 @@ export async function GET(
     ) {
       return apiError("Khoảng ngày nhập hàng không hợp lệ", 422);
     }
+    const expenseLog = resource === "expenses" && url.searchParams.get("view") === "log";
+    const includePersonalExpenses = expenseLog && await canAccessPersonalExpenses(request);
+    if (includePersonalExpenses) await recordDueFixedExpenses();
     const data = await listResources(resource, {
       query: url.searchParams.get("q") ?? undefined,
       limit: Number(url.searchParams.get("limit") ?? 250),
       from,
       to,
+      includePersonalExpenses,
     });
-    return apiSuccess(data);
+    const response = apiSuccess(data);
+    if (expenseLog) response.headers.set("Cache-Control", "private, no-store");
+    return response;
   } catch (error) {
     return apiError(errorMessage(error), 503);
   }
@@ -61,9 +70,13 @@ export async function POST(
     if (!parsed.success) {
       return apiError("Dữ liệu không hợp lệ", 422, parsed.error.flatten());
     }
+    if (resource === "expenses" && "financeScope" in parsed.data &&
+        (parsed.data.financeScope === "personal" || parsed.data.financeScope === "family")) {
+      await requireFinanceAccess(request);
+    }
     const data = await createResource(resource, parsed.data);
     return apiSuccess(data, "Đã thêm dữ liệu", 201);
   } catch (error) {
-    return apiError(errorMessage(error), 500);
+    return authErrorResponse(error) ?? apiError(errorMessage(error), 500);
   }
 }

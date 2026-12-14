@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AuthorizationError, requirePermission } from "@/lib/auth/dal";
-import { assertAuthEnvironment, isAuthEnforced } from "@/lib/auth/config";
+import { assertAuthEnvironment, financeRequiresSession, isAuthEnforced } from "@/lib/auth/config";
 import { permissionForRequest } from "@/lib/auth/permissions";
 
 const PUBLIC_PREFIXES = [
@@ -25,7 +25,16 @@ function apiFailure(message: string, status: number) {
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  if (!isAuthEnforced() || isPublicPath(pathname)) return NextResponse.next();
+  // These handlers check the owner session or the cron secret themselves.
+  if (
+    /^\/api\/finance\//.test(pathname) ||
+    pathname === "/api/cron/fixed-expenses" ||
+    isPublicPath(pathname)
+  ) return NextResponse.next();
+  const financePage = /^\/finance(?:\/|$)/.test(pathname);
+  if (!(financePage ? financeRequiresSession(new URL(request.url)) : isAuthEnforced())) {
+    return NextResponse.next();
+  }
 
   try {
     assertAuthEnvironment();

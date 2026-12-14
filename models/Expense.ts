@@ -1,4 +1,5 @@
 import mongoose, { Schema } from "mongoose";
+import { financeDirections, financeScopes } from "@/lib/finance";
 import {
   DEFAULT_LEGACY_PURCHASE_FUNDING_SOURCE,
   PURCHASE_FUNDING_SOURCES,
@@ -12,6 +13,8 @@ import { addReadIndexes, schemaOptions, traceFields } from "./helpers";
 const ExpenseSchema = new Schema(
   {
     expenseDate: { type: Date, required: true, index: true },
+    financeScope: { type: String, enum: financeScopes },
+    financeDirection: { type: String, enum: financeDirections },
     category: { type: String, required: true, trim: true },
     description: { type: String, required: true, trim: true },
     milkLiters: { type: Number, min: 0 },
@@ -44,7 +47,7 @@ const ExpenseSchema = new Schema(
       required: true,
       index: true,
     },
-    paidAt: Date,
+    paidAt: { type: Date, index: true },
     paymentId: { type: Schema.Types.ObjectId, ref: "ExpensePayment" },
     fundingSource: {
       type: String,
@@ -71,6 +74,7 @@ if (
     !cachedExpenseModel.schema.path("paymentStatus") ||
     !cachedExpenseModel.schema.path("milkLiters") ||
     !cachedExpenseModel.schema.path("milkUnitPrice") ||
+    !cachedExpenseModel.schema.path("financeScope") ||
     !cachedExpenseModel.schema.path("accountingTreatment") ||
     Boolean(cachedExpenseModel.schema.path("paymentMethod")))
 ) {

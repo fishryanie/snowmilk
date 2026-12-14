@@ -1,4 +1,5 @@
 import type { PipelineStage } from "mongoose";
+import { businessExpenseFilter } from "@/lib/finance";
 
 type DateRange = { $gte: Date; $lte: Date };
 
@@ -82,7 +83,7 @@ export function investmentFacetPipeline(dateRange: DateRange): PipelineStage[] {
 }
 
 export function expenseFacetPipeline(dateRange: DateRange): PipelineStage[] {
-  return [{
+  return [{ $match: businessExpenseFilter }, {
     $facet: {
       period: [
         { $match: { expenseDate: dateRange } },

@@ -55,11 +55,14 @@ describe.skipIf(!uri)("dashboard aggregates and read indexes (isolated MongoDB)"
       { expenseDate: range.$lte, amount: 300, fundingSource: "sales_revenue", paymentStatus: null },
       { expenseDate: new Date("2026-09-01"), amount: 400 },
       { expenseDate: range.$gte, amount: 500, fundingSource: null, paymentStatus: "unpaid", accountingTreatment: "inventory_cost" },
+      { expenseDate: range.$gte, amount: 600, financeScope: "personal", paymentStatus: "paid" },
+      { expenseDate: range.$gte, amount: 700, financeScope: "family", financeDirection: "income" },
+      { expenseDate: range.$gte, amount: 90, financeScope: "business", paymentStatus: "paid" },
     ]);
     const [facet] = await db.collection("expenses")
       .aggregate<ExpenseFacet>(expenseFacetPipeline(range)).toArray();
-    expect(facet.summary[0]).toMatchObject({ total: 800, salesFundedTotal: 400 });
-    expect(facet.period).toHaveLength(4);
+    expect(facet.summary[0]).toMatchObject({ total: 890, salesFundedTotal: 400 });
+    expect(facet.period).toHaveLength(5);
     expect(facet.period.find((row) => row.amount === 500)?.accountingTreatment).toBe("inventory_cost");
   });
 

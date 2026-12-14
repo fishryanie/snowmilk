@@ -155,9 +155,15 @@ const navigationGroups: NavigationGroup[] = [
         permission: 'purchases:read',
       },
       {
+        key: '/finance',
+        icon: <LineChartOutlined />,
+        label: 'Thu chi tháng',
+        permission: 'finance:write',
+      },
+      {
         key: '/expenses',
         icon: <ShoppingOutlined />,
-        label: 'Chi phí',
+        label: 'Chi phí bán sữa',
         permission: 'finance:write',
       },
       {
