@@ -4,6 +4,7 @@ import {
   cumulativeSalesPipeline,
   expenseFacetPipeline,
   investmentFacetPipeline,
+  personalCashFlowPipeline,
   type CumulativeSalesSummary,
   type ExpenseFacet,
   type InvestmentFacet,
@@ -64,6 +65,25 @@ describe.skipIf(!uri)("dashboard aggregates and read indexes (isolated MongoDB)"
     expect(facet.summary[0]).toMatchObject({ total: 890, salesFundedTotal: 400 });
     expect(facet.period).toHaveLength(5);
     expect(facet.period.find((row) => row.amount === 500)?.accountingTreatment).toBe("inventory_cost");
+  });
+
+  test("uses personal payment dates and includes legacy family records in cash flow", async () => {
+    const before = vietnamDayBoundary("2026-09-30");
+    const after = vietnamDayBoundary("2026-10-14");
+    const expenses = db.collection("expenses");
+    await expenses.insertMany([
+      { expenseDate: range.$gte, financeScope: "personal", financeDirection: "income", amount: 1000 },
+      { expenseDate: range.$lte, financeScope: "family", financeDirection: "income", amount: 700 },
+      { expenseDate: before, paidAt: range.$lte, financeScope: "family", paymentStatus: "paid", amount: 200 },
+      { expenseDate: range.$gte, financeScope: "personal", amount: 100 },
+      { expenseDate: range.$gte, financeScope: "personal", paymentStatus: "unpaid", amount: 800 },
+      { expenseDate: range.$gte, paidAt: after, financeScope: "personal", paymentStatus: "paid", amount: 300 },
+      { expenseDate: range.$gte, financeScope: "business", paymentStatus: "paid", amount: 900 },
+    ]);
+    expect(await expenses.aggregate(personalCashFlowPipeline(range)).toArray())
+      .toEqual([{ cashIn: 1700, cashOut: 300 }]);
+    expect(await expenses.aggregate(personalCashFlowPipeline({ $gte: after, $lte: after })).toArray())
+      .toEqual([{ cashIn: 0, cashOut: 300 }]);
   });
 
   test("preserves owner investment when claimed sources change funding or are deleted", async () => {

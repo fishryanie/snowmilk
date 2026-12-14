@@ -1,5 +1,6 @@
 import type { PipelineStage } from "mongoose";
-import { businessExpenseFilter } from "@/lib/finance";
+import { paidExpenseFilter } from "@/lib/expense-payment-status";
+import { businessExpenseFilter, householdEntryFilter } from "@/lib/finance";
 
 type DateRange = { $gte: Date; $lte: Date };
 
@@ -94,6 +95,35 @@ export function expenseFacetPipeline(dateRange: DateRange): PipelineStage[] {
       summary: financeSummary("$amount", true),
     },
   }];
+}
+
+export function personalCashFlowPipeline(dateRange: DateRange): PipelineStage[] {
+  const isIncome = { $eq: ["$financeDirection", "income"] };
+  return [
+    {
+      $match: {
+        ...householdEntryFilter,
+        $or: [
+          { financeDirection: "income", expenseDate: dateRange },
+          {
+            financeDirection: { $ne: "income" },
+            $and: [
+              paidExpenseFilter,
+              { $or: [{ paidAt: dateRange }, { paidAt: null, expenseDate: dateRange }] },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      $group: {
+        _id: null,
+        cashIn: { $sum: { $cond: [isIncome, "$amount", 0] } },
+        cashOut: { $sum: { $cond: [isIncome, 0, "$amount"] } },
+      },
+    },
+    { $project: { _id: 0, cashIn: 1, cashOut: 1 } },
+  ];
 }
 
 // Revenue is derived when read, never duplicated in daily closing documents.

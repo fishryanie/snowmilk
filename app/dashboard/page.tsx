@@ -1,9 +1,7 @@
 "use client";
 
 import {
-  ArrowDownOutlined,
   ArrowUpOutlined,
-  BankOutlined,
   CalendarOutlined,
   DollarOutlined,
   ExclamationCircleOutlined,
@@ -27,7 +25,9 @@ import dynamic from "next/dynamic";
 import { type ReactNode, useState } from "react";
 import { PageHeader } from "@/components/common/page-header";
 import { RouteSkeleton } from "@/components/common/route-skeleton";
+import { CashFlowSummary } from "@/components/dashboard/cash-flow-summary";
 import { formatNumber, formatVnd } from "@/lib/formatters";
+import { vietnamDateKey } from "@/lib/vietnam-date";
 import { workbookDashboard } from "@/lib/workbook-snapshot";
 import { useApiData } from "@/hooks/use-api-data";
 
@@ -93,10 +93,10 @@ const DailyAreaChart = dynamic(
 );
 
 export default function DashboardPage() {
-  const [range, setRange] = useState<[string, string]>([
-    dayjs().startOf("month").format("YYYY-MM-DD"),
-    dayjs().format("YYYY-MM-DD"),
-  ]);
+  const [range, setRange] = useState<[string, string]>(() => {
+    const today = vietnamDateKey(new Date());
+    return [`${today.slice(0, 7)}-01`, today];
+  });
   const url = `/api/reports/dashboard?from=${range[0]}&to=${range[1]}`;
   const { data, loading, usingFallback } = useApiData(
     url,
@@ -163,40 +163,9 @@ export default function DashboardPage() {
       icon: <WalletOutlined />,
       color: data.kpis.businessCashBalance < 0 ? "var(--danger)" : "var(--success)",
       description:
-        "Số tiền bán hàng còn lại sau khi trừ nhập hàng, chi phí, tài sản dùng Tiền bán hàng, quỹ lương và các quỹ đã tách của những tháng đã chốt.",
+        "Số tiền bán hàng còn lại sau khi trừ nhập hàng, chi phí và tài sản đã trả bằng tiền bán hàng.",
       formula:
-        "Doanh thu lũy kế − (Nhập hàng + Chi phí + Tài sản dùng Tiền bán hàng + Quỹ lương đã chốt + Số dư các quỹ đã tách)",
-      note: "Quỹ lương và các quỹ khác được ghi nhận một lần ở tháng chốt. Ngày nhân sự nhận lương sau đó không bị trừ thêm.",
-    },
-    {
-      label: "Tổng tiền vào",
-      value: data.kpis.cashIn,
-      icon: <ArrowDownOutlined />,
-      color: "var(--success)",
-      description:
-        "Tổng doanh thu thuần được ghi nhận trong khoảng ngày đang chọn và đang được xem là tiền vào.",
-      formula: "Tổng tiền vào = Σ Doanh thu thuần trong kỳ",
-      note: "Chỉ số hiện chưa đối chiếu số dư ngân hàng hoặc thời điểm tiền từ ứng dụng giao hàng thực sự về tài khoản.",
-    },
-    {
-      label: "Tổng tiền ra",
-      value: data.kpis.cashOut,
-      icon: <ArrowUpOutlined />,
-      color: "var(--danger)",
-      description:
-        "Các khoản ghi nhận trong kỳ cho nhập hàng, vận hành, mua thiết bị, quỹ lương và phần tăng của các quỹ đã tách. Các quỹ được đưa về tháng chốt, không theo ngày nhận lương.",
-      formula:
-        "Tổng tiền ra = Nhập hàng + Chi phí vận hành + Mua thiết bị + Quỹ lương đã chốt + Phần chuyển vào các quỹ khác trong kỳ",
-    },
-    {
-      label: "Dòng tiền thuần",
-      value: data.kpis.netCashFlow,
-      icon: <BankOutlined />,
-      color: data.kpis.netCashFlow < 0 ? "var(--danger)" : "var(--success)",
-      description:
-        "Phần tiền tăng hoặc giảm ròng trong khoảng ngày đang chọn. Số dương là tiền vào lớn hơn tiền ra.",
-      formula: "Dòng tiền thuần = Tổng tiền vào − Tổng tiền ra",
-      note: "Đây là biến động trong kỳ, không phải số dư tiền mặt hoặc số dư ngân hàng hiện có.",
+        "Doanh thu lũy kế − (Nhập hàng + Chi phí + Tài sản dùng tiền bán hàng)",
     },
     {
       label: "Chi mua hàng kỳ này",
@@ -258,6 +227,11 @@ export default function DashboardPage() {
           description="MongoDB chưa kết nối hoặc chưa import dữ liệu. Các số dưới đây giữ nguyên giá trị đang hiển thị trong workbook để bạn đối chiếu."
         />
       )}
+      <CashFlowSummary
+        from={range[0]}
+        to={range[1]}
+        business={usingFallback ? null : data.kpis}
+      />
       <section className="dashboard-kpi-grid" aria-label="Thống kê tổng quan">
         {kpis.map((item) => (
           <div key={item.label} className="dashboard-metric">
@@ -284,7 +258,7 @@ export default function DashboardPage() {
       </section>
       <Card className="surface-card cash-flow-share-card">
         <div className="cash-flow-share-heading">
-          <Text strong>Tỷ lệ đã chi và còn lại</Text>
+          <Text strong>Tỷ lệ chi của tiệm</Text>
           <Tag color={cashShareColor}>{cashShareLabel}</Tag>
         </div>
         <div className="cash-flow-share-labels">
