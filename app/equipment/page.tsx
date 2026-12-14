@@ -42,7 +42,7 @@ export default function EquipmentPage() {
   return (
     <div className="page-wrap">
       <PageHeader
-        title="Đầu tư & tài sản"
+        title="Cơ sở vật chất"
         description="Theo dõi nguồn tiền, vốn đầu tư, trạng thái sử dụng và khấu hao phân bổ mỗi tháng."
       />
       <ResourceManager

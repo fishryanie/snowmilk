@@ -76,7 +76,7 @@ export function permissionForRequest(
     ) {
       return "reports:read";
     }
-    if (pathname.includes("/payroll") || pathname.includes("/expenses")) {
+    if (pathname.includes("/expenses")) {
       return "finance:read";
     }
     if (pathname.includes("/purchases") || pathname.includes("/purchase-receipts") || pathname.includes("/purchase-items")) return "purchases:read";
@@ -90,7 +90,6 @@ export function permissionForRequest(
   if (pathname.includes("/sales-days")) return "sales:write";
   if (pathname.includes("/purchases") || pathname.includes("/purchase-receipts")) return "purchases:write";
   if (
-    pathname.includes("/payroll") ||
     pathname.includes("/expenses") ||
     pathname.includes("/divestment")
   ) {

@@ -10,8 +10,8 @@ export async function GET(request: Request) {
   if (!month.success) return apiError("Tháng báo cáo không hợp lệ.", 422);
 
   try {
-    const access = await requireFinanceAccess(request);
-    const response = apiSuccess(await getFinanceMonth(month.data, access?.organizationId));
+    await requireFinanceAccess(request);
+    const response = apiSuccess(await getFinanceMonth(month.data));
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   } catch (error) {

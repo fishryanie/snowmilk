@@ -20,7 +20,6 @@ export function routeDataUrls(path: string, v2 = false, now = new Date()): strin
     case "/expenses": return [expenseLogUrl];
     case "/equipment": return ["/api/equipment"];
     case "/divestments": return ["/api/divestment-claims?v=0"];
-    case "/payroll": return [dashboard, "/api/payroll/employees", "/api/payroll/withdrawals", "/api/payroll/periods"];
     case "/employees": return ["/api/v2/memberships"];
     case "/reports": {
       const from = new Date(now);

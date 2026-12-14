@@ -13,15 +13,10 @@ import {
   type ExpenseFacet,
   type InvestmentFacet,
 } from "@/lib/dashboard-queries";
-import {
-  payrollPeriodEndDateKey,
-  summarizeClosedPayrollFunds,
-} from "@/lib/payroll";
 import { Divestment } from "@/models/Divestment";
 import { Equipment } from "@/models/Equipment";
 import { Expense } from "@/models/Expense";
 import { Purchase } from "@/models/Purchase";
-import { PayrollPeriodSettlement } from "@/models/PayrollPeriodSettlement";
 import { Sale } from "@/models/Sale";
 import { isExpensePaid } from "@/lib/expense-payment-status";
 import {
@@ -37,8 +32,6 @@ type DashboardDailySummary = {
   expenseTotal: number;
   cashExpenseTotal: number;
   equipmentTotal: number;
-  payrollTotal: number;
-  reserveFundTransferTotal: number;
 };
 
 function emptyDailySummary(date: string): DashboardDailySummary {
@@ -49,8 +42,6 @@ function emptyDailySummary(date: string): DashboardDailySummary {
     expenseTotal: 0,
     cashExpenseTotal: 0,
     equipmentTotal: 0,
-    payrollTotal: 0,
-    reserveFundTransferTotal: 0,
   };
 }
 
@@ -76,7 +67,6 @@ export async function GET(request: Request) {
       purchaseFacets,
       expenseFacets,
       equipmentFacets,
-      payrollSettlements,
       cumulativeSales,
       divestments,
     ] = await Promise.all([
@@ -88,9 +78,6 @@ export async function GET(request: Request) {
       Purchase.aggregate<InvestmentFacet>(investmentFacetPipeline(dateFilter)),
       Expense.aggregate<ExpenseFacet>(expenseFacetPipeline(dateFilter)),
       Equipment.aggregate<InvestmentFacet>(investmentFacetPipeline(dateFilter)),
-      PayrollPeriodSettlement.find({})
-        .select("period allocatedTotal reserveFundsTotal workingCapitalReserve")
-        .lean(),
       Sale.aggregate<CumulativeSalesSummary>(cumulativeSalesPipeline),
       Divestment.find({})
         .select("amount claims.sourceId claims.sourceType claims.amount")
@@ -156,24 +143,6 @@ export async function GET(request: Request) {
       },
       0,
     );
-    const closedPayrollFunds = summarizeClosedPayrollFunds(payrollSettlements);
-    const periodClosedFunds = closedPayrollFunds.movements.reduce(
-      (summary, movement) => {
-        const day = payrollPeriodEndDateKey(movement.period);
-        if (day < fromParam || day > toParam) return summary;
-        const daily = totals.daily.get(day) ?? emptyDailySummary(day);
-        daily.payrollTotal += movement.payrollTotal;
-        daily.reserveFundTransferTotal += movement.reserveFundTransferTotal;
-        totals.daily.set(day, daily);
-        summary.payrollTotal += movement.payrollTotal;
-        summary.reserveFundTransferTotal += movement.reserveFundTransferTotal;
-        return summary;
-      },
-      { payrollTotal: 0, reserveFundTransferTotal: 0 },
-    );
-    const payrollTotal = periodClosedFunds.payrollTotal;
-    const reserveFundTransferTotal =
-      periodClosedFunds.reserveFundTransferTotal;
     const investmentTotal = calculateOwnerInvestmentTotal({
       purchases: investmentPurchases.map((purchase) => ({
         id: String(purchase._id),
@@ -209,12 +178,7 @@ export async function GET(request: Request) {
       withdrawnTotal,
     );
     const remainingCapital = capitalRecovery.remainingCapital;
-    const cashOut =
-      purchaseTotal +
-      cashExpenseTotal +
-      equipmentTotal +
-      payrollTotal +
-      reserveFundTransferTotal;
+    const cashOut = purchaseTotal + cashExpenseTotal + equipmentTotal;
     const netCashFlow = totals.revenue - cashOut;
     const periodDays = Math.max(
       1,
@@ -223,12 +187,7 @@ export async function GET(request: Request) {
     const daily = [...totals.daily.values()]
       .sort((a, b) => a.date.localeCompare(b.date))
       .map((item) => {
-        const dailyCashOut =
-          item.purchaseTotal +
-          item.cashExpenseTotal +
-          item.equipmentTotal +
-          item.payrollTotal +
-          item.reserveFundTransferTotal;
+        const dailyCashOut = item.purchaseTotal + item.cashExpenseTotal + item.equipmentTotal;
         return {
           ...item,
           cashIn: item.revenue,
@@ -244,23 +203,12 @@ export async function GET(request: Request) {
     ).length;
     const salesDays = daily.filter((item) => item.revenue > 0).length;
     const cumulativeCashIn = salesSummary?.totalRevenue ?? 0;
-    const cumulativeSettledPayrollTotal =
-      closedPayrollFunds.settledPayrollTotal;
-    const cumulativeSeparatedReserveFundTotal =
-      closedPayrollFunds.separatedReserveFundTotal;
-    const cumulativeCashOut =
-      equipmentFinance.total +
-      purchaseFinance.total +
-      expenseFinance.total +
-      cumulativeSettledPayrollTotal +
-      cumulativeSeparatedReserveFundTotal;
+    const cumulativeCashOut = equipmentFinance.total + purchaseFinance.total + expenseFinance.total;
     const businessCash = calculateBusinessCashBalance(
       cumulativeCashIn,
       purchaseFinance.salesFundedTotal,
       expenseFinance.salesFundedTotal,
       equipmentFinance.salesFundedTotal,
-      cumulativeSettledPayrollTotal,
-      cumulativeSeparatedReserveFundTotal,
     );
     const divestmentSuggestion = calculateDivestmentSuggestion({
       cumulativeCashIn,
@@ -269,11 +217,7 @@ export async function GET(request: Request) {
       recordedCashBalance: businessCash.remainingBalance,
       remainingCapital,
       periodRevenue: totals.revenue,
-      periodOperatingCashOut:
-        purchaseTotal +
-        cashExpenseTotal +
-        payrollTotal +
-        reserveFundTransferTotal,
+      periodOperatingCashOut: purchaseTotal + cashExpenseTotal,
       periodDays,
       salesDays,
     });
@@ -287,8 +231,6 @@ export async function GET(request: Request) {
         expenseTotal,
         operatingExpenseTotal: expenseTotals.operating,
         cashExpenseTotal,
-        payrollTotal,
-        reserveFundTransferTotal,
         outstandingExpenseTotal: Math.max(0, expenseTotal - cashExpenseTotal),
         investmentTotal,
         withdrawnTotal: capitalRecovery.withdrawnTotal,

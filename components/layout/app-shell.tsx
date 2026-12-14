@@ -20,7 +20,6 @@ import {
   SkinOutlined,
   TeamOutlined,
   ToolOutlined,
-  WalletOutlined,
 } from '@ant-design/icons';
 import { Button, Drawer, Grid, Layout, Menu, Space, Tag, Typography } from 'antd';
 import type { MenuProps } from 'antd';
@@ -81,6 +80,19 @@ const navigationGroups: NavigationGroup[] = [
         label: 'Chốt ngày',
         pageTitle: 'Chốt bán hàng cuối ngày',
         permission: 'sales:read',
+      },
+      {
+        key: '/purchases',
+        icon: <ShoppingCartOutlined />,
+        label: 'Nhập hàng',
+        permission: 'purchases:read',
+      },
+      {
+        key: '/reports',
+        icon: <LineChartOutlined />,
+        label: 'Báo cáo',
+        permission: 'reports:read',
+        v2Only: true,
       },
     ],
   },
@@ -149,48 +161,15 @@ const navigationGroups: NavigationGroup[] = [
     label: 'Tài chính',
     items: [
       {
-        key: '/purchases',
-        icon: <ShoppingCartOutlined />,
-        label: 'Nhập hàng',
-        permission: 'purchases:read',
-      },
-      {
-        key: '/finance',
-        icon: <LineChartOutlined />,
-        label: 'Thu chi tháng',
-        permission: 'finance:write',
-      },
-      {
         key: '/expenses',
         icon: <ShoppingOutlined />,
-        label: 'Chi phí bán sữa',
-        permission: 'finance:write',
-      },
-      {
-        key: '/reports',
-        icon: <LineChartOutlined />,
-        label: 'Báo cáo',
-        permission: 'reports:read',
-        v2Only: true,
-      },
-      {
-        key: '/payroll',
-        icon: <TeamOutlined />,
-        label: 'Lương',
-        pageTitle: 'Chi lương nhân sự',
-        permission: 'finance:write',
-      },
-      {
-        key: '/divestments',
-        icon: <WalletOutlined />,
-        label: 'Vốn',
+        label: 'Chi phí',
         permission: 'finance:write',
       },
       {
         key: '/equipment',
         icon: <ToolOutlined />,
-        label: 'Tài sản',
-        pageTitle: 'Đầu tư & tài sản',
+        label: 'Cơ sở vật chất',
         permission: 'finance:write',
       },
     ],

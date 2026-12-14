@@ -82,13 +82,9 @@ Chi phí ngoài nhập hàng/tài sản: điện, nước, mặt bằng, vận c
 
 Chứng từ gom các khoản tiệt trùng được thanh toán cùng lúc. Lưu ngày trả, bên nhận, nguồn tiền, tổng số lít, tổng tiền và `lines[]` tham chiếu từng expense/phiếu nhập. Một lần thanh toán có thể chốt nhiều khoản cuối tuần; các expense tương ứng được chuyển sang `paid` và lưu `paymentId`, `paidAt`.
 
-### `payrollperiodsettlements`
-
-Snapshot quỹ lương sau khi tháng kết thúc: lưu kỳ `YYYY-MM`, ngày chốt, doanh thu/nhập hàng/chi phí/tài sản trong kỳ, số lũy kế, cấu hình khoản trích trong kỳ (`reserveContributions`), số dư từng quỹ sau khi trích (`reserveFunds`), tổng số dư quỹ giữ lại, tổng tiền sạch được chia và snapshot tỷ lệ/số tiền của từng nhân sự. `period` là duy nhất; dữ liệu tháng hiện tại chỉ được tính tạm thời và chưa ghi collection.
-
 ### `settings`
 
-Key-value cho các tham số từ sheet `Thiết lập` và cấu hình danh sách quỹ lương theo tháng với key `payroll_reserve_funds:YYYY-MM`. Mỗi quỹ có mã ổn định, tên, chế độ `fixed` hoặc `monthly`, và số tiền; tháng không có bản ghi riêng sẽ kế thừa cấu hình gần nhất.
+Key-value cho các tham số vận hành từ sheet `Thiết lập`.
 
 ### `importlogs`
 

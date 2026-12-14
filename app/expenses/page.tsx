@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { Space } from "antd";
 import { PageHeader } from "@/components/common/page-header";
 import { ResourceManager, type ResourceField } from "@/components/common/resource-manager";
 import { FixedExpensesDrawer } from "@/components/expenses/fixed-expenses-drawer";
@@ -218,12 +216,7 @@ export default function ExpensesPage() {
       <PageHeader
         title="Chi phí bán sữa"
         description="Ghi chi phí của tiệm và cá nhân."
-        actions={
-          <Space wrap>
-            <Link href="/finance">Xem tổng thu chi</Link>
-            <FixedExpensesDrawer />
-          </Space>
-        }
+        actions={<FixedExpensesDrawer />}
       />
       <ResourceManager
         resource="expenses"

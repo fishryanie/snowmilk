@@ -7,28 +7,19 @@ import {
   fundMovementAmount,
   householdEntryFilter,
   householdScopes,
-  type FinanceBranch,
   type FinanceDirection,
   type FinanceEntry,
   type FinanceFundKind,
   type FinanceFundMovement,
   type FinanceMonthReport,
-  type FinanceScope,
   type HouseholdScope,
 } from "@/lib/finance";
 import { connectMongo } from "@/lib/mongodb";
-import { summarizeClosedPayrollFunds } from "@/lib/payroll";
 import type { financeBudgetSchema, financeFundMovementSchema, updateFinanceEntrySchema } from "@/lib/validators/finance";
 import { vietnamDateKey, vietnamDayBoundary } from "@/lib/vietnam-date";
-import { Equipment } from "@/models/Equipment";
 import { Expense } from "@/models/Expense";
 import { FinanceBudget } from "@/models/FinanceBudget";
 import { FinanceFund } from "@/models/FinanceFund";
-import { PayrollPeriodSettlement } from "@/models/PayrollPeriodSettlement";
-import { PayrollWithdrawal } from "@/models/PayrollWithdrawal";
-import { Purchase } from "@/models/Purchase";
-import { Sale } from "@/models/Sale";
-import { PurchaseReceipt } from "@/models/v2/PurchaseReceipt";
 import { DomainError } from "@/services/v2/errors";
 
 type FinanceInput = z.infer<typeof updateFinanceEntrySchema>;
@@ -164,91 +155,40 @@ export async function recordFundMovement({ scope, kind, ...movement }: z.infer<t
   throw new DomainError("Quỹ vừa thay đổi. Vui lòng thử lại.", 409);
 }
 
-function sumAmounts<T>(records: T[], amount: (record: T) => number | null | undefined) {
-  return records.reduce((total, record) => total + (amount(record) ?? 0), 0);
-}
-
-function addSpending(branch: FinanceBranch, category: string, amount: number) {
-  if (!amount) return;
-  branch.cashOut += amount;
-  const label = category.trim() || "Khác";
-  const existing = branch.spending.find((line) => line.category.localeCompare(label, "vi", { sensitivity: "accent" }) === 0);
-  if (existing) existing.amount += amount;
-  else branch.spending.push({ category: label, amount });
-}
-
-function emptyBranch(): FinanceBranch {
-  return { cashIn: 0, cashOut: 0, pending: 0, spending: [] };
-}
-
-export async function getFinanceMonth(month: string, organizationId?: string): Promise<FinanceMonthReport> {
+export async function getFinanceMonth(month: string): Promise<FinanceMonthReport> {
   await connectMongo();
   const { from, to } = financeMonthRange(month);
   const dates = { $gte: vietnamDayBoundary(from), $lte: vietnamDayBoundary(to, true) };
-  const inMonth = (date: string) => from <= date && date <= to;
 
-  const [sales, purchases, receipts, expenses, equipment, withdrawals, settlements, budget, funds] = await Promise.all([
-    Sale.find({ saleDate: dates }).select("cashReceived bankTransferReceived").lean(),
-    Purchase.find({ purchaseDate: dates }).select("totalAmount").lean(),
-    PurchaseReceipt.find({
-      ...(organizationId ? { organizationId } : {}), status: "posted", businessDate: { $gte: from, $lte: to },
-    }).select("totalAmountVnd").lean(),
-    Expense.find({ $or: [
-      { expenseDate: dates },
-      { paidAt: dates },
-      { expenseDate: { $lte: dates.$lte }, paymentStatus: "unpaid" },
-      { expenseDate: { $lte: dates.$lte }, paidAt: { $gt: dates.$lte } },
-    ] }).select("expenseDate paidAt financeScope financeDirection category description amount paymentStatus note")
-      .sort({ expenseDate: -1, _id: -1 }).lean<Array<Omit<HouseholdRecord, "financeScope"> & { financeScope?: FinanceScope | null }>>(),
-    Equipment.find({ purchaseDate: dates }).select("totalAmount").lean(),
-    PayrollWithdrawal.find({ withdrawalDate: dates }).select("amount").lean(),
-    PayrollPeriodSettlement.find({ period: { $lte: month } })
-      .select("period allocatedTotal reserveFundsTotal workingCapitalReserve").lean(),
+  const [expenses, budget, funds] = await Promise.all([
+    Expense.find({
+      ...householdEntryFilter,
+      $or: [
+        { expenseDate: dates },
+        { paidAt: dates },
+        { expenseDate: { $lte: dates.$lte }, paymentStatus: "unpaid" },
+        { expenseDate: { $lte: dates.$lte }, paidAt: { $gt: dates.$lte } },
+      ],
+    }).select("expenseDate paidAt financeScope financeDirection category description amount paymentStatus note")
+      .sort({ expenseDate: -1, _id: -1 }).lean<HouseholdRecord[]>(),
     FinanceBudget.findById(month).lean(),
     FinanceFund.find({}).select("scope kind movements").lean<FundDocument[]>(),
   ]);
 
-  const branches = { business: emptyBranch(), personal: emptyBranch(), family: emptyBranch() };
-  const entries: FinanceEntry[] = [];
-  for (const expense of expenses) {
-    const scope = expense.financeScope ?? "business";
-    const branch = branches[scope];
-    const expenseDate = vietnamDateKey(expense.expenseDate);
-    const paidDate = expense.paidAt ? vietnamDateKey(expense.paidAt) : expenseDate;
-    const paid = isExpensePaid(expense);
-    if (expense.financeDirection === "income") {
-      if (inMonth(expenseDate)) branch.cashIn += expense.amount;
-    } else {
-      if (paid && inMonth(paidDate)) addSpending(branch, expense.category, expense.amount);
-      if (expenseDate <= to && (!paid || paidDate > to)) branch.pending += expense.amount;
-    }
-    if (scope !== "business") entries.push(toFinanceEntry({ ...expense, financeScope: scope }));
-  }
-
-  const purchaseTotal = sumAmounts(purchases, (row) => row.totalAmount) + sumAmounts(receipts, (row) => row.totalAmountVnd);
-  const equipmentTotal = sumAmounts(equipment, (row) => row.totalAmount);
-  const payrollPaid = sumAmounts(withdrawals, (row) => row.amount);
-  const cashExpenseTotal = branches.business.cashOut;
-  branches.business.cashIn += sumAmounts(sales, (row) => (row.cashReceived ?? 0) + (row.bankTransferReceived ?? 0));
-  addSpending(branches.business, "Nhập hàng", purchaseTotal);
-  addSpending(branches.business, "Máy móc và tài sản", equipmentTotal);
-  addSpending(branches.business, "Lương đã trả", payrollPaid);
-  for (const branch of Object.values(branches)) branch.spending.sort((a, b) => b.amount - a.amount);
-
   const fundSummaries = householdScopes.flatMap((scope) => financeFundKinds.map((kind) => {
     const history = funds.find((fund) => fund.scope === scope && fund.kind === kind)?.movements ?? [];
-    const movements = history.filter((movement) => inMonth(movement.date)).sort((a, b) => b.date.localeCompare(a.date));
     return {
-      scope, kind, movements,
-      balance: sumAmounts(history.filter((movement) => movement.date <= to), fundMovementAmount),
-      netDeposited: sumAmounts(movements, fundMovementAmount),
+      scope,
+      kind,
+      movements: history.filter((movement) => from <= movement.date && movement.date <= to)
+        .sort((a, b) => b.date.localeCompare(a.date)),
+      balance: history.reduce((balance, movement) =>
+        movement.date <= to ? balance + fundMovementAmount(movement) : balance, 0),
     };
   }));
-  const reserveAllocated = summarizeClosedPayrollFunds(settlements).movements.find((row) => row.period === month)
-    ?.reserveFundTransferTotal ?? 0;
   return {
-    branches, entries, funds: fundSummaries,
+    entries: expenses.map(toFinanceEntry),
+    funds: fundSummaries,
     budgets: { business: budget?.business ?? null, personal: budget?.personal ?? null, family: budget?.family ?? null },
-    business: { purchaseTotal, equipmentTotal, cashExpenseTotal, payrollPaid, reserveAllocated, salesDays: sales.length },
   };
 }

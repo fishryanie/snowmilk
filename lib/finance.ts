@@ -57,8 +57,6 @@ export const financeFundLabels: Record<FinanceFundKind, string> = {
   savings: "Tích góp",
 };
 
-export type SpendingLine = { category: string; amount: number };
-export type FinanceBranch = CashFlow & { pending: number; spending: SpendingLine[] };
 export type FinanceBudgets = Record<FinanceScope, number | null>;
 export type FinanceFundMovement = {
   id: string;
@@ -71,22 +69,12 @@ export type FinanceFundSummary = {
   scope: HouseholdScope;
   kind: FinanceFundKind;
   balance: number;
-  netDeposited: number;
   movements: FinanceFundMovement[];
 };
 export type FinanceMonthReport = {
-  branches: Record<FinanceScope, FinanceBranch>;
   entries: FinanceEntry[];
   budgets: FinanceBudgets;
   funds: FinanceFundSummary[];
-  business: {
-    purchaseTotal: number;
-    equipmentTotal: number;
-    cashExpenseTotal: number;
-    payrollPaid: number;
-    reserveAllocated: number;
-    salesDays: number;
-  };
 };
 
 export function financeMonthRange(month: string) {
