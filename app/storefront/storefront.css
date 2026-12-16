@@ -29,11 +29,12 @@
 .storefront-settings-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: 20px;
+  gap: var(--section-gap);
   align-items: start;
 }
 .storefront-pagination {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   justify-content: flex-end;
   align-items: center;
@@ -45,10 +46,15 @@
 .storefront-workspace .ant-alert {
   overflow-wrap: anywhere;
 }
-.storefront-workspace .ant-alert-actions {
-  flex-shrink: 0;
+.storefront-auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
+.storefront-auth-actions .ant-btn { white-space: normal; height: auto; min-height: var(--control-height); }
 @media (max-width: 767px) {
+  .storefront-pagination { justify-content: space-between; gap: 6px; }
+  .storefront-pagination .ant-btn { padding-inline: 8px; }
   .storefront-field-grid,
   .storefront-settings-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -57,9 +63,13 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  .storefront-workspace .ant-alert-actions {
+  .storefront-workspace .ant-alert .ant-alert-actions {
     margin-inline-start: 0;
+    flex: 1 1 100%;
+    min-inline-size: 0;
   }
+  .storefront-auth-actions { margin-block-start: 8px; }
+  .storefront-auth-actions :is(a, .ant-btn) { width: 100%; }
   .storefront-toolbar > .ant-select {
     flex: 1;
   }

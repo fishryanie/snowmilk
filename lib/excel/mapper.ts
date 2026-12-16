@@ -14,7 +14,6 @@ export type ImportIssue = {
 
 export type ParsedWorkbook = {
   fileHash: string;
-  settings: Record<string, unknown>[];
   equipment: Record<string, unknown>[];
   sizes: Record<string, unknown>[];
   ingredients: Record<string, unknown>[];
@@ -70,7 +69,6 @@ export function mapWorkbook(
     .update(rawBytes ?? Buffer.from(workbook.worksheets.map((s) => s.name).join("|")))
     .digest("hex");
 
-  const setupSheet = workbook.getWorksheet("Thiết lập");
   const equipmentSheet = workbook.getWorksheet("Đầu tư & Tài sản");
   const sizeSheet = workbook.getWorksheet("Size");
   const ingredientSheet = workbook.getWorksheet("Hàng hóa");
@@ -81,7 +79,6 @@ export function mapWorkbook(
   const saleDetailSheet = workbook.getWorksheet("Bán hàng");
 
   const requiredSheets = [
-    setupSheet,
     equipmentSheet,
     sizeSheet,
     ingredientSheet,
@@ -93,24 +90,6 @@ export function mapWorkbook(
   ];
   if (requiredSheets.some((sheet) => !sheet)) {
     throw new Error("Workbook thiếu một hoặc nhiều sheet nghiệp vụ bắt buộc.");
-  }
-
-  const settings = [];
-  for (let rowNumber = 4; rowNumber <= 12; rowNumber += 1) {
-    const row = setupSheet!.getRow(rowNumber);
-    const label = textValue(row.getCell(1));
-    if (!label) continue;
-    settings.push({
-      key: label
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "_")
-        .replace(/^_|_$/g, ""),
-      label,
-      value: numberValue(row.getCell(2)),
-      ...source("Thiết lập", rowNumber, `setting:${rowNumber}`),
-    });
   }
 
   const equipment = [];
@@ -367,7 +346,6 @@ export function mapWorkbook(
 
   return {
     fileHash,
-    settings,
     equipment,
     sizes,
     ingredients,
@@ -382,7 +360,6 @@ export function mapWorkbook(
 
 export function importSummary(parsed: ParsedWorkbook) {
   const countBySheet = [
-    ["Thiết lập", parsed.settings.length],
     ["Đầu tư & Tài sản", parsed.equipment.length],
     ["Size", parsed.sizes.length],
     ["Hàng hóa", parsed.ingredients.length],

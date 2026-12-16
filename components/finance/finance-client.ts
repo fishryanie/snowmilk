@@ -1,6 +1,6 @@
 import { apiFetch } from "@/lib/api-client";
 
-export async function saveFinanceRecord(url: string, method: "POST" | "PUT" | "DELETE", payload?: unknown) {
+export async function saveFinanceRecord(url: string, method: "POST" | "PUT" | "PATCH" | "DELETE", payload?: unknown) {
   const response = await apiFetch(url, {
     method,
     ...(payload === undefined ? {} : {

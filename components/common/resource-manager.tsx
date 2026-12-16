@@ -1047,6 +1047,7 @@ export function ResourceManager({
             current={safeMobilePage}
             pageSize={mobilePageSize}
             total={data.length}
+            showLessItems
             showSizeChanger={false}
             size="small"
             align="center"

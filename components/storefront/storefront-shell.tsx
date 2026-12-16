@@ -19,7 +19,7 @@ function StorefrontContent({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   return (
-    <div className='storefront-workspace'>
+    <div className='page-wrap storefront-workspace'>
       <Tabs activeKey={pathname} items={tabs} onChange={path => {
         prefetchRouteData(path);
         router.push(path);
@@ -33,14 +33,14 @@ function StorefrontContent({ children }: { children: ReactNode }) {
           title='Đăng nhập để quản lý cửa hàng online'
           description={error || 'Vui lòng đăng nhập bằng tài khoản quản trị của tiệm.'}
           action={
-            <Space wrap>
+            <div className='storefront-auth-actions'>
               <Link href={`/sign-in?next=${encodeURIComponent(pathname)}`}>
                 <Button type='primary'>Đăng nhập quản trị</Button>
               </Link>
               <Link href='/sign-in/storefront-setup'>
                 <Button>Thiết lập chủ quán lần đầu</Button>
               </Link>
-            </Space>
+            </div>
           }
         />
       ) : (

@@ -33,13 +33,14 @@ import { PageHeader } from "@/components/common/page-header";
 import { RouteSkeleton } from "@/components/common/route-skeleton";
 import { useApiData } from "@/hooks/use-api-data";
 import {
+  calculateBatchElectricityCost,
   calculatePreparationBatchCost,
   normalizedPreparationCostSource,
+  preparationUtilities,
   type PreparationBatchType,
 } from "@/lib/calculations/preparation-batch";
 import { compatibleUnitOptions } from "@/lib/calculations/units";
 import { formatNumber, formatVnd } from "@/lib/formatters";
-import { resolveSettingValue, settingDefaults } from "@/lib/settings";
 import { workbookBatches, workbookIngredients } from "@/lib/workbook-snapshot";
 
 const { Text } = Typography;
@@ -88,11 +89,6 @@ type Batch = {
   note?: string;
 };
 
-type Setting = {
-  key: string;
-  value: number;
-};
-
 type BatchForm = {
   name: string;
   batchType: PreparationBatchType;
@@ -132,25 +128,6 @@ function batchOutput(batch: Batch) {
   return `${formatNumber(Number(batch.actualLiters ?? 0))} L`;
 }
 
-const fallbackSettings: Setting[] = [
-  {
-    key: "cong_suat_bep_mac_dinh_kw",
-    value: settingDefaults.cong_suat_bep_mac_dinh_kw,
-  },
-  {
-    key: "gia_dien_d_kwh",
-    value: settingDefaults.gia_dien_d_kwh,
-  },
-  {
-    key: "dien_khac_moi_me_d",
-    value: settingDefaults.dien_khac_moi_me_d,
-  },
-  {
-    key: "nuoc_ve_sinh_moi_me_d",
-    value: settingDefaults.nuoc_ve_sinh_moi_me_d,
-  },
-];
-
 export default function BatchesPage() {
   const { message } = App.useApp();
   const [form] = Form.useForm<BatchForm>();
@@ -172,10 +149,6 @@ export default function BatchesPage() {
     "/api/ingredients?limit=500",
     workbookIngredients,
   );
-  const { data: settings, loading: settingsLoading } = useApiData<Setting[]>(
-    "/api/settings",
-    fallbackSettings,
-  );
   const values = Form.useWatch([], form);
   const ingredientsById = useMemo(
     () =>
@@ -184,16 +157,8 @@ export default function BatchesPage() {
       ),
     [ingredients],
   );
-  const settingsByKey = useMemo(
-    () => new Map(settings.map((setting) => [setting.key, setting.value])),
-    [settings],
-  );
   const preview = useMemo(() => {
-    const electricityCost =
-      Number(values?.cookingHours ?? 0) *
-        resolveSettingValue(settingsByKey, "cong_suat_bep_mac_dinh_kw") *
-        resolveSettingValue(settingsByKey, "gia_dien_d_kwh") +
-      resolveSettingValue(settingsByKey, "dien_khac_moi_me_d");
+    const electricityCost = calculateBatchElectricityCost(Number(values?.cookingHours ?? 0));
     try {
       return {
         ...calculatePreparationBatchCost({
@@ -216,10 +181,7 @@ export default function BatchesPage() {
               : [];
           }),
           electricityCost,
-          waterCleaningCost: resolveSettingValue(
-            settingsByKey,
-            "nuoc_ve_sinh_moi_me_d",
-          ),
+          waterCleaningCost: preparationUtilities.waterCleaningCost,
         }),
         electricityCost,
         costError: "",
@@ -237,7 +199,7 @@ export default function BatchesPage() {
           error instanceof Error ? error.message : "Không thể tính giá vốn",
       };
     }
-  }, [ingredientsById, settingsByKey, values]);
+  }, [ingredientsById, values]);
   const normalizedQuery = query.trim().toLocaleLowerCase("vi");
   const visibleBatches = useMemo(
     () =>
@@ -441,7 +403,7 @@ export default function BatchesPage() {
     }
   }
 
-  if (batchesLoading || ingredientsLoading || settingsLoading) {
+  if (batchesLoading || ingredientsLoading) {
     return <RouteSkeleton />;
   }
 

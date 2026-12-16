@@ -38,7 +38,7 @@ import { useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/common/page-header";
 import { RouteSkeleton } from "@/components/common/route-skeleton";
 import { useApiData } from "@/hooks/use-api-data";
-import { calculateIngredientCostWithUnits } from "@/lib/calculations/costing";
+import { calculateIngredientCostWithUnits, productCostRates } from "@/lib/calculations/costing";
 import {
   calculateInlinePackagingUnitCost,
   calculateOnboardingProductCost,
@@ -162,10 +162,6 @@ type ProductOnboardingData = {
   batches: PreparationBatch[];
   ingredients: IngredientOption[];
   toppingRanking: ToppingRankingReport;
-  costSettings: {
-    overheadRate: number;
-    allocatedFixedCost: number;
-  };
 };
 
 type ProductIngredientLineForm = {
@@ -274,7 +270,6 @@ const fallbackData: ProductOnboardingData = {
     excludedUnits: [],
     ranking: [],
   },
-  costSettings: { overheadRate: 0.05, allocatedFixedCost: 0 },
 };
 
 type ProductCatalogCardProps = {
@@ -514,15 +509,15 @@ export function ProductOnboardingWorkspace() {
       toppingCost,
       packagingCost,
       costError,
-      allocatedFixedCost: data.costSettings.allocatedFixedCost,
+      allocatedFixedCost: productCostRates.allocatedFixedCost,
       ...calculateOnboardingProductCost({
         milkCost,
         toppingCost,
         packagingCost,
-        ...data.costSettings,
+        ...productCostRates,
       }),
     };
-  }, [batchesById, data.costSettings, ingredientsById, values]);
+  }, [batchesById, ingredientsById, values]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase("vi");
   const visibleProducts = useMemo(
@@ -1145,10 +1140,10 @@ export function ProductOnboardingWorkspace() {
             <Input
               allowClear
               prefix={<SearchOutlined />}
-              placeholder="Tìm mã, tên, nhóm, nguyên liệu hoặc topping…"
+              placeholder="Tìm sản phẩm, nguyên liệu…"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              style={{ width: 340 }}
+              style={{ width: 275 }}
             />
             <Select
               allowClear
@@ -1158,7 +1153,7 @@ export function ProductOnboardingWorkspace() {
               value={groupFilter}
               options={groupOptions}
               onChange={setGroupFilter}
-              style={{ minWidth: 190 }}
+              style={{ minWidth: 154 }}
             />
           </Space>
           <Space size={16} wrap className="product-toolbar-actions">

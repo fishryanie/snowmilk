@@ -96,7 +96,6 @@ export function permissionForRequest(
   ) {
     return "finance:write";
   }
-  if (pathname.includes("/settings")) return "settings:manage";
   if (pathname.includes("/memberships") || pathname.includes("/employees")) {
     return "team:manage";
   }

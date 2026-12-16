@@ -6,6 +6,8 @@ export type FinanceSource = {
   name: string;
   direction: FinanceDirection;
   scope: "business" | "personal";
+  // Unset keeps the built-in default. Null explicitly selects the entire scope.
+  comparisonIncomeId?: string | null;
 };
 
 export const defaultSources: FinanceSource[] = [

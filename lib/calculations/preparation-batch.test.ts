@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  calculateBatchElectricityCost,
   calculatePreparationBatchCost,
   calculatePreparationUsageCost,
+  preparationUtilities,
 } from "./preparation-batch";
 
 describe("preparation batch costing", () => {
@@ -13,8 +15,8 @@ describe("preparation batch costing", () => {
       ingredients: [
         { quantity: 1, unit: "kg", unitCost: 30_000, costUnit: "kg" },
       ],
-      electricityCost: 3_000,
-      waterCleaningCost: 0,
+      electricityCost: calculateBatchElectricityCost(0.2),
+      waterCleaningCost: preparationUtilities.waterCleaningCost,
     });
 
     expect(result.outputBaseQuantity).toBe(6_000);

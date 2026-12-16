@@ -16,9 +16,38 @@ type FinancePeriod = {
 
 export type SourceStats = FinanceSource & {
   amount: number;
+  cashOut: number;
   count: number;
   daily: { date: string; amount: number }[];
 };
+
+export function cashFlowsByExpenseGroup(sources: SourceStats[]) {
+  const income = {
+    business: [{ id: "", name: "Tổng thu của tiệm", amount: 0 }],
+    personal: [{ id: "", name: "Tổng thu cá nhân", amount: 0 }],
+  };
+  for (const source of sources) {
+    if (source.direction !== "income") continue;
+    const options = income[source.scope];
+    options[0].amount += source.amount;
+    options.push({
+      id: source.id,
+      name: source.id === "milk-shop" ? "Doanh thu bán sữa" : source.name,
+      amount: source.amount,
+    });
+  }
+
+  return sources.filter((source) => source.direction === "expense").map((group) => {
+    const { id, name, scope, cashOut, comparisonIncomeId } = group;
+    const incomeOptions = income[scope];
+    const defaultId = id === "milk-purchases" ? "milk-shop" : "";
+    const requestedId = comparisonIncomeId === null ? "" : comparisonIncomeId ?? defaultId;
+    const selected = incomeOptions.find((option) => option.id === requestedId)
+      ?? incomeOptions.find((option) => option.id === defaultId)
+      ?? incomeOptions[0];
+    return { id, name, cashOut, cashIn: selected.amount, incomeId: selected.id, incomeOptions };
+  });
+}
 
 function emptyDay(date: string) {
   return { date, revenue: 0, expenseTotal: 0, cashOut: 0, purchaseTotal: 0, equipmentTotal: 0 };
@@ -28,7 +57,7 @@ function emptyDay(date: string) {
 // never the cost incurred on the invoice date.
 export function buildFinanceReport({ from, to, sources, sales, revenues, purchases, equipment, expenses }: FinancePeriod) {
   const buckets = new Map(sources.map((source) => [source.id, {
-    ...source, amount: 0, count: 0, days: new Map<string, number>(),
+    ...source, amount: 0, cashOut: 0, count: 0, days: new Map<string, number>(),
   }]));
   const days = new Map<string, ReturnType<typeof emptyDay>>();
   const inPeriod = (date: string) => date >= from && date <= to;
@@ -60,6 +89,7 @@ export function buildFinanceReport({ from, to, sources, sales, revenues, purchas
       }
     }
     if (direction === "expense" && paid && inPeriod(paid)) {
+      source.cashOut += amount;
       day(paid).cashOut += amount;
       if (sourceId === "facilities") facilitiesCashOut += amount;
       if (sourceId === "operations" || sourceId === "milk-purchases") milkSalesCashOut += amount;

@@ -5,6 +5,7 @@ import { Alert, Button, Card, Form, Input, Typography } from "antd";
 import { useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { authClient } from "@/lib/auth-client";
+import { ShopLogo } from "@/components/common/shop-logo";
 
 type Credentials = {
   email: string;
@@ -56,8 +57,8 @@ export function SignInForm({
 
   return (
     <main className="auth-page">
-      <Card className="auth-card" bordered={false}>
-        {logoUrl ? (
+      <Card className="auth-card" variant="borderless">
+        {logoUrl && logoUrl !== "/cai-tiem-sua-logo.png" ? (
           <div
             className="auth-logo"
             role="img"
@@ -65,15 +66,15 @@ export function SignInForm({
             style={{ "--auth-logo-url": `url("${logoUrl}")` } as CSSProperties}
           />
         ) : (
-          <div className="auth-wordmark" aria-label={displayName}>
-            {wordmark}
+          <div className="auth-wordmark">
+            <ShopLogo name={wordmark} />
           </div>
         )}
         <Typography.Paragraph className="auth-tagline">
           {tagline}
         </Typography.Paragraph>
         <Typography.Title level={3}>Đăng nhập vận hành</Typography.Title>
-        {error ? <Alert type="error" showIcon message={error} /> : null}
+        {error ? <Alert type="error" showIcon title={error} /> : null}
         <Form<Credentials>
           layout="vertical"
           requiredMark={false}
@@ -90,7 +91,7 @@ export function SignInForm({
             <Input
               autoComplete="email"
               prefix={<MailOutlined />}
-              placeholder="ban@bepnhane.vn"
+              placeholder="Email của bạn"
               size="large"
             />
           </Form.Item>

@@ -109,9 +109,8 @@ export default function SalesPage() {
         />
       ) : null}
       <Table<SaleRecord>
-        bordered
         size='small'
-        className='sales-history-table rounded-2xl!'
+        className='sales-history-table'
         rowKey='_id'
         loading={history.loading}
         dataSource={history.data?.history ?? []}
@@ -124,7 +123,7 @@ export default function SalesPage() {
             dataIndex: 'saleDate',
             render: formatDate,
           },
-          { title: 'Tiền CK', dataIndex: 'bankTransferReceived', align: 'right', render: formatVnd },
+          { title: 'Chuyển khoản', dataIndex: 'bankTransferReceived', align: 'right', render: formatVnd },
           { title: 'Tiền mặt', dataIndex: 'cashReceived', align: 'right', render: formatVnd },
           {
             title: 'Tổng tiền',

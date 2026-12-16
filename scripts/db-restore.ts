@@ -15,7 +15,7 @@ const inputDir = path.resolve(fromArg.slice("--from=".length));
 const exitCode = await new Promise<number>((resolve, reject) => {
   const child = spawn(
     "mongorestore",
-    ["--uri", uri, "--drop", "--nsInclude", `${dbName}.*`, inputDir],
+    ["--uri", uri, "--drop", "--nsInclude", `${dbName}.*`, "--nsExclude", `${dbName}.settings`, inputDir],
     { stdio: "inherit" },
   );
   child.on("error", reject);

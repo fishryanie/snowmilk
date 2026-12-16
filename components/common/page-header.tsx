@@ -1,7 +1,4 @@
-import { Typography } from "antd";
 import type { ReactNode } from "react";
-
-const { Paragraph, Title } = Typography;
 
 export function PageHeader({
   title,
@@ -9,16 +6,16 @@ export function PageHeader({
   actions,
 }: {
   title: string;
-  description: string;
+  description?: ReactNode;
   actions?: ReactNode;
 }) {
   return (
-    <div className="page-heading">
+    <header className="page-heading">
       <div>
-        <Title level={2}>{title}</Title>
-        <Paragraph className="subtitle">{description}</Paragraph>
+        <h1>{title}</h1>
+        {description && <p className="subtitle">{description}</p>}
       </div>
       {actions}
-    </div>
+    </header>
   );
 }

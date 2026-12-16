@@ -1,6 +1,18 @@
 import { calculateIngredientCostWithUnits } from "./costing";
 import { convertQuantity } from "./units";
 
+export const preparationUtilities = {
+  stoveKw: 5,
+  electricityPrice: 3_000,
+  otherElectricityCost: 0,
+  waterCleaningCost: 0,
+} as const;
+
+export function calculateBatchElectricityCost(cookingHours: number) {
+  const { stoveKw, electricityPrice, otherElectricityCost } = preparationUtilities;
+  return cookingHours * stoveKw * electricityPrice + otherElectricityCost;
+}
+
 export type PreparationBatchType = "milk_base" | "topping";
 export type PreparationOutputUnit = "ml" | "lít" | "g" | "kg";
 

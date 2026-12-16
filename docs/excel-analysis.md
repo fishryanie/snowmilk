@@ -27,7 +27,7 @@ Workbook ghi rõ **không quản lý tồn kho**. Vì vậy phiên bản web ch�
 | Sheet | Vai trò | Dữ liệu nhập thủ công | Dữ liệu/công thức tự động | Mapping hệ thống |
 |---|---|---|---|---|
 | `Hướng dẫn` | Tài liệu sử dụng workbook | Nội dung hướng dẫn | Không | Tài liệu nghiệp vụ, không import collection |
-| `Thiết lập` | Tham số cost | B4:B10: công suất bếp, giá điện, điện/nước, overhead, số ly dự kiến, chi phí cố định | B11 lấy khấu hao từ tài sản; B12 phân bổ cố định/ly | `settings`; trang `/settings` |
+| `Thiết lập` | Tham số cost trong workbook gốc | B4:B10: công suất bếp, giá điện, điện/nước, overhead, số ly dự kiến, chi phí cố định | B11 lấy khấu hao từ tài sản; B12 phân bổ cố định/ly | Bỏ qua khi nhập workbook |
 | `Đầu tư & Tài sản` | Vốn đầu tư và khấu hao | Ngày, tên, nhóm, số lượng, đơn giá, giá trị còn lại, thời gian dùng, kích hoạt, ghi chú | Tổng tiền, khấu hao/tháng, mã nội bộ; B207:B209 tổng hợp | `equipment`; `/equipment` |
 | `Size` | Danh mục size | Mã/tên size, ml sữa nền, bộ ly, giá bán mặc định, kích hoạt | Danh sách size/bao bì dùng cho validation | `productsizes`; `/sizes`; `products.sizeId` |
 | `Sản phẩm` | Mỗi product–size một dòng | Topping, size, gram topping, trạng thái; các mã cũ được giữ nguyên | Tên món, giá bán, ml sữa, cost sữa/topping/bao bì/overhead/fixed/full cost | `products`; `/products`, `/costing` |

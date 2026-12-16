@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildFinanceReport } from "./finance-report";
+import { buildFinanceReport, cashFlowsByExpenseGroup } from "./finance-report";
 import { defaultSources, expenseSourceId, sourceNameKey, sourceOptions } from "./finance-sources";
 import { vietnamDayBoundary } from "./vietnam-date";
 import { createFinanceEntrySchema } from "./validators/finance";
@@ -39,9 +39,88 @@ test("totals and daily values reconcile with independent income and expense sour
     ["operations", "expense", 20], ["facilities", "expense", 240], ["personal", "expense", 35],
     ["cakes", "income", 100], ["delivery", "expense", 25],
   ]);
+  expect(report.bySource.find((source) => source.id === "milk-purchases")?.cashOut).toBe(100);
+  expect(report.bySource.reduce((total, source) => total + source.cashOut, 0)).toBe(report.kpis.cashOut);
   for (const source of report.bySource) {
     expect(source.daily.reduce((total, item) => total + item.amount, 0)).toBe(source.amount);
   }
+});
+
+test("each group uses its own payments and milk purchases use only milk sales", () => {
+  const report = buildFinanceReport({
+    ...period,
+    sources: [...sources, { id: "salary", name: "Lương", direction: "income", scope: "personal" }],
+    sales: [{ saleDate: first, cashReceived: 300, bankTransferReceived: 200 }],
+    revenues: [
+      { revenueDate: first, amount: 250, financeSourceId: "cakes" },
+      { revenueDate: first, amount: 900, financeSourceId: "salary" },
+    ],
+    purchases: [{ purchaseDate: first, totalAmount: 100 }],
+    equipment: [{ purchaseDate: first, totalAmount: 80 }],
+    expenses: [
+      { expenseDate: first, financeSourceId: "milk-purchases", amount: 30, paymentStatus: "unpaid" },
+      { expenseDate: vietnamDayBoundary("2026-09-30"), paidAt: first, financeSourceId: "milk-purchases", amount: 20 },
+      { expenseDate: first, financeSourceId: "operations", amount: 60 },
+      { expenseDate: first, financeSourceId: "personal", amount: 150 },
+      { expenseDate: first, financeSourceId: "delivery", amount: 25 },
+    ],
+  });
+  const groups = cashFlowsByExpenseGroup(report.bySource);
+  expect(groups.map(({ id, cashIn, cashOut }) => [id, cashIn, cashOut])).toEqual([
+    ["milk-purchases", 500, 120],
+    ["operations", 750, 60],
+    ["facilities", 750, 80],
+    ["personal", 900, 150],
+    ["delivery", 750, 25],
+  ]);
+  expect(groups.find(({ id }) => id === "milk-purchases")?.incomeId).toBe("milk-shop");
+  expect(groups.find(({ id }) => id === "delivery")?.incomeOptions.map(({ id }) => id)).toEqual(["", "milk-shop", "cakes"]);
+  expect(groups.find(({ id }) => id === "personal")?.incomeOptions.map(({ id }) => id)).toEqual(["", "salary"]);
+  expect(groups.reduce((sum, group) => sum + group.cashOut, 0)).toBe(report.kpis.cashOut);
+});
+
+test("saved comparisons use current period receipts without reclassifying payments", () => {
+  const report = buildFinanceReport({
+    ...period,
+    sales: [{ saleDate: first, cashReceived: 300, bankTransferReceived: 200 }],
+    revenues: [{ revenueDate: last, amount: 100, financeSourceId: "cakes" }],
+    expenses: [{ expenseDate: last, amount: 25, financeSourceId: "delivery" }],
+    sources: sources.map((source) => source.id === "delivery" ? { ...source, comparisonIncomeId: "cakes" } : source),
+  });
+  const delivery = cashFlowsByExpenseGroup(report.bySource).find(({ id }) => id === "delivery");
+  expect(delivery).toMatchObject({ incomeId: "cakes", cashIn: 100, cashOut: 25 });
+  expect(report.kpis).toMatchObject({ cashIn: 600, cashOut: 25 });
+  const next = report.bySource.map((source) => source.id === "cakes" ? { ...source, amount: 0 } : source);
+  expect(cashFlowsByExpenseGroup(next).find(({ id }) => id === "delivery"))
+    .toMatchObject({ incomeId: "cakes", cashIn: 0, cashOut: 25 });
+});
+
+test("explicit totals override the milk default and stale or private links fall back safely", () => {
+  const report = buildFinanceReport({
+    ...period,
+    sales: [{ saleDate: first, cashReceived: 300, bankTransferReceived: 200 }],
+    revenues: [{ revenueDate: first, amount: 100, financeSourceId: "cakes" }],
+  });
+  function milk(comparisonIncomeId: string | null) {
+    const rows = report.bySource.map((row) => row.id === "milk-purchases" ? { ...row, comparisonIncomeId } : row);
+    return cashFlowsByExpenseGroup(rows).find(({ id }) => id === "milk-purchases");
+  }
+  expect(milk(null)).toMatchObject({ incomeId: "", cashIn: 600 });
+  expect(milk("cakes")).toMatchObject({ incomeId: "cakes", cashIn: 100 });
+  expect(milk("removed")).toMatchObject({ incomeId: "milk-shop", cashIn: 500 });
+  const privateRow = report.bySource.map((row) => row.id === "personal" ? { ...row, comparisonIncomeId: "cakes" } : row);
+  expect(cashFlowsByExpenseGroup(privateRow).find(({ id }) => id === "personal"))
+    .toMatchObject({ incomeId: "", cashIn: 0 });
+});
+
+test("other income cannot cover a period without milk sales in the milk comparison", () => {
+  const report = buildFinanceReport({
+    ...period,
+    revenues: [{ revenueDate: first, amount: 250, financeSourceId: "cakes" }],
+    purchases: [{ purchaseDate: first, totalAmount: 100 }],
+  });
+  expect(cashFlowsByExpenseGroup(report.bySource).find(({ id }) => id === "milk-purchases"))
+    .toMatchObject({ cashIn: 0, cashOut: 100 });
 });
 
 test("settling an earlier bill does not create a second expense", () => {
@@ -50,7 +129,9 @@ test("settling an earlier bill does not create a second expense", () => {
     { expenseDate: last, paidAt: vietnamDayBoundary("2026-11-01"), amount: 250 },
   ] });
   expect(report.kpis).toMatchObject({ expenseTotal: 250, outstandingExpenseTotal: 250, cashOut: 350, netCashFlow: -350 });
-  expect(report.bySource.find((source) => source.id === "operations")?.count).toBe(1);
+  expect(report.bySource.find((source) => source.id === "operations")).toMatchObject({
+    count: 1, amount: 250, cashOut: 350,
+  });
 });
 
 test("default classification respects privacy and explicit source IDs before category hints", () => {

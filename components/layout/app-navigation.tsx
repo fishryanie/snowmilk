@@ -1,28 +1,13 @@
 'use client';
 
-import {
-  ArrowRightOutlined,
-  BarChartOutlined,
-  DownOutlined,
-  SettingOutlined,
-  ShopOutlined,
-  ShoppingCartOutlined,
-  WalletOutlined,
-} from '@ant-design/icons';
+import { DownOutlined } from '@ant-design/icons';
+import { OutlineIcon } from '@/components/common/outline-icon';
 import Link from 'next/link';
 import { useId, useState, type ComponentProps } from 'react';
 import { useCurrentAccess } from '@/components/v2/access-context';
 import { isNavigationRouteActive, type VisibleNavigationArea } from '@/lib/app-navigation';
 import { prefetchRouteData } from '@/lib/route-data';
 import styles from './app-navigation.module.css';
-
-const areaIcons = {
-  overview: BarChartOutlined,
-  sales: ShopOutlined,
-  purchases: ShoppingCartOutlined,
-  finance: WalletOutlined,
-  settings: SettingOutlined,
-};
 
 function NavigationLink({ href, v2Enabled, isCurrent, ...props }: Omit<ComponentProps<typeof Link>, 'href'> & {
   href: string;
@@ -49,7 +34,6 @@ export function PrimaryNavigation({ areas, activeArea, pathname, v2Enabled, comp
       className={`${styles.sidebarNav}${compact ? ` ${styles.compact}` : ''}`}
     >
       {areas.map((area) => {
-        const Icon = areaIcons[area.id];
         const destination = area.links[0].href;
         const isCurrent = pathname === destination || (pathname === '/' && area.id === 'overview');
         return (
@@ -63,7 +47,7 @@ export function PrimaryNavigation({ areas, activeArea, pathname, v2Enabled, comp
             title={compact ? area.label : undefined}
             aria-label={compact ? area.label : undefined}
           >
-            <span className={styles.sidebarIcon} aria-hidden='true'><Icon /></span>
+            <span className={styles.sidebarIcon} aria-hidden='true'><OutlineIcon name={area.id} /></span>
             <span className={styles.primaryLabel}>{area.label}</span>
           </NavigationLink>
         );
@@ -93,7 +77,7 @@ export function SectionNavigation({ area, pathname, v2Enabled }: {
   };
 
   return (
-    <nav className={`page-wrap ${styles.sectionNav}`} aria-label={`Trong mục ${area.label}`}>
+    <nav className={styles.sectionNav} aria-label={`Trong mục ${area.label}`}>
       <div className={styles.sectionRow}>
         {area.links.map(sectionLink)}
         {area.more.length > 0 ? (
@@ -114,9 +98,9 @@ export function SectionNavigation({ area, pathname, v2Enabled }: {
 }
 
 const dailyActions = [
-  { id: 'sales', href: '/sales', title: 'Chốt doanh thu', detail: 'Tiền mặt và chuyển khoản của tiệm sữa.', permission: 'sales:read' },
-  { id: 'purchases', href: '/purchases', title: 'Nhập hàng', detail: 'Nguyên liệu và vật tư đã mua.', permission: 'purchases:read' },
-  { id: 'finance', href: '/expenses', title: 'Chi phí', detail: 'Ghi khoản chi theo nhóm.', permission: 'finance:write' },
+  { icon: 'purchases', href: '/purchases', title: 'Nhập hàng', permission: 'purchases:read' },
+  { icon: 'finance', href: '/expenses', title: 'Ghi chi phí', permission: 'finance:write' },
+  { icon: 'plus', href: '/sales', title: 'Chốt doanh thu', permission: 'sales:read' },
 ] as const;
 
 export function DashboardShortcuts({ v2Enabled }: { v2Enabled: boolean }) {
@@ -125,20 +109,13 @@ export function DashboardShortcuts({ v2Enabled }: { v2Enabled: boolean }) {
   if (!actions.length) return null;
 
   return (
-    <section className={`page-wrap ${styles.shortcuts}`} aria-labelledby='daily-actions-heading'>
-      <h2 id='daily-actions-heading'>Việc thường làm</h2>
-      <div className={styles.shortcutGrid}>
-        {actions.map(({ id, href, title, detail }) => {
-          const Icon = areaIcons[id];
-          return (
-            <NavigationLink key={id} href={href} v2Enabled={v2Enabled} className={styles.shortcut}>
-              <span className={styles.shortcutIcon} aria-hidden='true'><Icon /></span>
-              <span className={styles.shortcutText}><strong>{title}</strong><span>{detail}</span></span>
-              <ArrowRightOutlined aria-hidden='true' className={styles.shortcutArrow} />
-            </NavigationLink>
-          );
-        })}
-      </div>
-    </section>
+    <nav className={styles.shortcuts} aria-label='Thao tác nhanh'>
+      {actions.map(({ icon, href, title }) => (
+        <NavigationLink key={href} href={href} v2Enabled={v2Enabled} className={styles.shortcut} data-primary={icon === 'plus'}>
+          <OutlineIcon name={icon} size={17} />
+          {title}
+        </NavigationLink>
+      ))}
+    </nav>
   );
 }

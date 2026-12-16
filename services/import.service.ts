@@ -9,7 +9,6 @@ import { MilkBatch } from "@/models/MilkBatch";
 import { Product } from "@/models/Product";
 import { Purchase } from "@/models/Purchase";
 import { Sale } from "@/models/Sale";
-import { Setting } from "@/models/Setting";
 import { ProductSize } from "@/models/Size";
 import {
   recalculateIngredientAverages,
@@ -18,7 +17,7 @@ import {
 
 const upserts = (
   records: Record<string, unknown>[],
-  key: "code" | "legacyId" | "key",
+  key: "code" | "legacyId",
 ) =>
   records.map((record) => ({
     updateOne: {
@@ -36,9 +35,6 @@ export async function persistWorkbook(
   await connectMongo();
 
   await Promise.all([
-    parsed.settings.length
-      ? Setting.bulkWrite(upserts(parsed.settings, "key"), { ordered: false })
-      : null,
     parsed.equipment.length
       ? Equipment.bulkWrite(upserts(parsed.equipment, "code"), { ordered: false })
       : null,

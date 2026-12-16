@@ -1,16 +1,15 @@
 'use client';
 
-import { MenuFoldOutlined, MenuUnfoldOutlined } from '@ant-design/icons';
-import { Button, Layout, Space, Tag } from 'antd';
-import Image from 'next/image';
+import { OutlineIcon } from '@/components/common/outline-icon';
+import { Button, Layout, Tag } from 'antd';
+import { MilkWave, ShopLogo } from '@/components/common/shop-logo';
 import { usePathname } from 'next/navigation';
 import {
   useEffect,
   useState,
-  type CSSProperties,
   type PropsWithChildren,
 } from 'react';
-import { PrimaryNavigation, SectionNavigation } from '@/components/layout/app-navigation';
+import { DashboardShortcuts, PrimaryNavigation, SectionNavigation } from '@/components/layout/app-navigation';
 import {
   CurrentAccessProvider,
   roleLabel,
@@ -33,43 +32,9 @@ function Brand({
 }) {
   return (
     <div className={`brand${compact ? ' brand--compact' : ''}`}>
-      <Image
-        className='brand-logo'
-        src='/cai-tiem-sua-logo.png'
-        alt={profile.displayName}
-        width={2172}
-        height={724}
-        loading='eager'
-        unoptimized
-      />
+      <ShopLogo name={profile.displayName} variant={compact ? 'compact' : 'horizontal'} />
     </div>
   );
-}
-
-function useHeaderScrollState() {
-  const [headerScrolled, setHeaderScrolled] = useState(false);
-
-  useEffect(() => {
-    let frame = 0;
-    const updateHeader = () => {
-      frame = 0;
-      const nextScrolled = window.scrollY > 20;
-      setHeaderScrolled((current) => (current === nextScrolled ? current : nextScrolled));
-    };
-    const handleScroll = () => {
-      if (frame) return;
-      frame = window.requestAnimationFrame(updateHeader);
-    };
-
-    updateHeader();
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-      if (frame) window.cancelAnimationFrame(frame);
-    };
-  }, []);
-
-  return headerScrolled;
 }
 
 function useMobileViewportHandling() {
@@ -197,12 +162,12 @@ function AuthenticatedShell({
   accessEnabled: boolean;
 }>) {
   const [collapsed, setCollapsed] = useState(false);
-  const headerScrolled = useHeaderScrollState();
   useMobileViewportHandling();
   useSelectDropdownScrollGuard();
 
   const { access, loading, error, can } = useCurrentAccess();
   const current = resolveNavigation(pathname);
+  const dashboard = pathname === '/dashboard';
   const areas = visibleNavigationAreas(v2OperationsEnabled, (permission) => loading || can(permission));
   const currentArea = areas.find(({ id }) => id === current?.areaId);
   const primaryNavigation = {
@@ -212,57 +177,45 @@ function AuthenticatedShell({
     v2Enabled: v2OperationsEnabled,
   };
 
-  const profileStyles = {
-    '--canvas': businessProfile.brandColors.cream,
-    '--ink': businessProfile.brandColors.ink,
-    '--brand': businessProfile.brandColors.terracotta,
-    '--brand-soft': businessProfile.brandColors.terracotta === DEFAULT_BUSINESS_PROFILE.brandColors.terracotta
-      ? '#e8f3ff'
-      : `color-mix(in srgb, ${businessProfile.brandColors.terracotta} 10%, white)`,
-    '--success': businessProfile.brandColors.green,
-  } as CSSProperties;
-
   return (
-    <Layout className='app-layout' style={profileStyles}>
+    <Layout className='app-layout'>
       <Sider
         width={220}
         collapsedWidth={76}
         collapsed={collapsed}
-        theme='dark'
+        theme='light'
         className='app-sider'
         id='desktop-navigation'
       >
         <Brand compact={collapsed} profile={businessProfile} />
         <PrimaryNavigation {...primaryNavigation} compact={collapsed} />
+        <div className='sider-wave'><MilkWave /></div>
       </Sider>
       <Layout>
-        <Header className={`app-header${headerScrolled ? ' is-scrolled' : ''}`}>
-          <Space className='header-leading'>
-            <Button
-              type='text'
-              className='header-menu-button'
-              icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-              onClick={() => setCollapsed((value) => !value)}
-              aria-label={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
-              aria-controls='desktop-navigation'
-              aria-expanded={!collapsed}
-            />
-            <span className='header-page-title' aria-hidden='true'>
-              {current?.route.title ?? current?.route.label}
-            </span>
-          </Space>
+        <Header className='app-header'>
+          <Button
+            type='text'
+            className='header-menu-button'
+            icon={<OutlineIcon name='sidebar' />}
+            onClick={() => setCollapsed((value) => !value)}
+            aria-label={collapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+            aria-controls='desktop-navigation'
+            aria-expanded={!collapsed}
+          />
+          {currentArea ? (
+            <SectionNavigation key={pathname} area={currentArea} pathname={pathname} v2Enabled={v2OperationsEnabled} />
+          ) : null}
+          {(collapsed || businessProfile.displayName !== DEFAULT_BUSINESS_PROFILE.displayName) && (
+            <span className='header-store'>{businessProfile.displayName}</span>
+          )}
+          {dashboard && <DashboardShortcuts v2Enabled={v2OperationsEnabled} />}
           {accessEnabled ? (
-            <Tag color={error ? 'error' : access?.role === 'owner' ? 'gold' : 'default'}>
+            <Tag color={error ? 'error' : 'default'}>
               {error ? 'Chưa rõ quyền' : roleLabel(access?.role)}
             </Tag>
           ) : null}
         </Header>
-        <Content className='app-content'>
-          {currentArea ? (
-            <SectionNavigation key={pathname} area={currentArea} pathname={pathname} v2Enabled={v2OperationsEnabled} />
-          ) : null}
-          {children}
-        </Content>
+        <Content className='app-content'>{children}</Content>
       </Layout>
     </Layout>
   );

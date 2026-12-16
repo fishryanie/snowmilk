@@ -1,5 +1,10 @@
 import { convertQuantity } from "./units";
 
+export const productCostRates = {
+  overheadRate: 0,
+  allocatedFixedCost: 0,
+} as const;
+
 export type CostInputs = {
   milkCost: number;
   toppingCost: number;

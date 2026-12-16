@@ -100,6 +100,19 @@ export function cashFlowBalance({ cashIn, cashOut }: CashFlow) {
   return { amount, rate: cashIn > 0 ? amount / cashIn : null };
 }
 
+export function cashFlowSplit({ cashIn, cashOut }: CashFlow) {
+  const balance = cashIn - cashOut;
+  if (cashIn <= 0) return { balance, spentPercent: null, remainingPercent: null };
+
+  // Round once so the two labels add up to 100% unless spending exceeds income.
+  const spentTenths = Math.round(cashOut * 1000 / cashIn);
+  return {
+    balance,
+    spentPercent: spentTenths / 10,
+    remainingPercent: Math.max(0, 1000 - spentTenths) / 10,
+  };
+}
+
 export function addCashFlows(first: CashFlow, second: CashFlow): CashFlow {
   return { cashIn: first.cashIn + second.cashIn, cashOut: first.cashOut + second.cashOut };
 }

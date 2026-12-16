@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { addCashFlows, cashFlowBalance, financeMonthRange, fundHasNonNegativeBalance, summarizeHousehold, type FinanceEntry, type FinanceFundMovement } from "./finance";
+import { addCashFlows, cashFlowBalance, cashFlowSplit, financeMonthRange, fundHasNonNegativeBalance, summarizeHousehold, type FinanceEntry, type FinanceFundMovement } from "./finance";
 
 const entry: FinanceEntry = {
   id: "example",
@@ -27,6 +27,24 @@ test("consolidates actual cash flows and weights the total ratio by total income
   expect(cashFlowBalance(family)).toEqual({ amount: -80, rate: null });
   expect(cashFlowBalance(addCashFlows(addCashFlows(personal, family), business)))
     .toEqual({ amount: 60, rate: 0.2 });
+});
+
+test("dashboard splits income into cash spent and cash remaining", () => {
+  expect(cashFlowSplit({ cashIn: 40_000_000, cashOut: 34_000_000 })).toEqual({
+    balance: 6_000_000, spentPercent: 85, remainingPercent: 15,
+  });
+  expect(cashFlowSplit({ cashIn: 2_000, cashOut: 1_001 })).toEqual({
+    balance: 999, spentPercent: 50.1, remainingPercent: 49.9,
+  });
+});
+
+test("dashboard preserves overspending and avoids percentages without income", () => {
+  expect(cashFlowSplit({ cashIn: 100, cashOut: 130 })).toEqual({
+    balance: -30, spentPercent: 130, remainingPercent: 0,
+  });
+  expect(cashFlowSplit({ cashIn: 0, cashOut: 30 })).toEqual({
+    balance: -30, spentPercent: null, remainingPercent: null,
+  });
 });
 
 test("month windows include the final calendar day", () => {

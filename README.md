@@ -169,7 +169,6 @@ docs/                   phân tích, schema, business rules, đối chiếu
 - `/costing`
 - `/equipment`
 - `/import`
-- `/settings`
 - `/storefront/orders` — đơn hàng đặt qua app, bill chuyển khoản và trạng thái giao hàng.
 - `/storefront/products` — thêm, sửa, xóa món, ảnh, giá, topping và trạng thái bán online.
 - `/storefront/settings` — thông tin shop, ảnh QR chuyển khoản và phí giao hàng.

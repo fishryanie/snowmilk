@@ -1,225 +1,143 @@
 .sidebarNav {
   display: grid;
-  gap: 0.375rem;
-  padding: 1rem 0.75rem;
+  padding: 16px 14px;
+  gap: 5px;
 }
 
-.sidebarLink {
-  position: relative;
+.sidebarNav .sidebarLink {
   display: flex;
-  min-block-size: 48px;
+  min-height: 44px;
   align-items: center;
-  gap: 0.75rem;
-  border-radius: 12px;
-  padding-inline: 0.875rem;
-  color: white;
+  gap: 13px;
+  padding: 8px 16px;
+  color: #ebf7ff;
+  font-size: .875rem;
   font-weight: 600;
-  line-height: 1.25;
   text-decoration: none;
+  border-radius: 10px;
+  transition: background-color .15s, color .15s;
 }
-
-.sidebarLink:hover {
-  background: rgb(255 255 255 / 12%);
+.sidebarNav .sidebarLink:hover { color: white; background: rgb(255 255 255 / 12%); }
+.sidebarNav .sidebarLink[aria-current] {
   color: white;
+  background: rgb(255 255 255 / 15%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 18%);
 }
-
-.sidebarLink[aria-current] {
-  color: var(--brand-strong);
-  background: var(--brand-soft);
-  font-weight: 700;
-}
-
-.sidebarLink[aria-current]::before {
-  position: absolute;
-  inset-block: 12px;
-  inset-inline-start: 0;
-  border-inline-start: 3px solid currentColor;
-  border-radius: 3px;
-  content: '';
-}
-
-.sidebarIcon {
-  display: inline-grid;
-  flex: 0 0 1.375rem;
-  place-items: center;
-  font-size: 1.1875rem;
-}
-
-.compact .sidebarLink {
-  justify-content: center;
-  padding-inline: 0;
-}
-
+.sidebarNav .sidebarLink:focus-visible { outline-color: white; }
+.sidebarIcon { display: grid; place-items: center; }
+.compact .sidebarLink { justify-content: center; padding-inline: 0; }
 .compact .primaryLabel { display: none; }
 
-.sidebarLink:focus-visible {
-  outline: 2px solid white;
-  outline-offset: 2px;
-}
-
-.sectionNav {
-  padding-block-end: clamp(1rem, 2vw, 1.5rem);
-}
-
-.sectionRow,
-.moreRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface, white);
-}
-
-.moreRow {
-  margin-block-start: 0.375rem;
-  background: var(--canvas);
-}
-
+.sectionNav { min-inline-size: 0; }
+.sectionRow, .moreRow { display: flex; align-items: center; gap: 4px; }
 .moreRow[hidden] { display: none; }
-
-.sectionLink {
-  position: relative;
+.moreRow {
+  border-top: 1px solid var(--header-line);
+  padding-block: 6px;
+}
+.sectionNav .sectionLink {
   display: inline-flex;
-  min-block-size: 42px;
   align-items: center;
-  gap: 0.375rem;
-  border: 0;
-  border-radius: 10px;
-  padding: 0.375rem 0.75rem;
-  color: var(--ink);
-  background: transparent;
-  font: inherit;
-  font-size: 0.875rem;
+  gap: 7px;
+  min-block-size: 36px;
+  padding-inline: 13px;
+  border-radius: 8px;
+  color: var(--secondary);
+  font-size: .84375rem;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.3;
   text-align: start;
   text-decoration: none;
+  white-space: nowrap;
 }
-
-.sectionLink:is(:hover, [aria-current], [aria-expanded='true']) {
-  color: var(--brand-strong);
-  background: var(--brand-soft);
-}
-
-.sectionLink[aria-current]::after {
-  position: absolute;
-  inset-block-end: 4px;
-  inset-inline: 0.75rem;
-  border-block-end: 2px solid currentColor;
-  content: '';
-}
-
-.moreButton { cursor: pointer; }
+.sectionNav .sectionLink:is(:hover, [aria-expanded='true']) { background: var(--surface); color: var(--brand-strong); }
+.sectionNav .sectionLink[aria-current] { color: var(--brand-strong); background: var(--brand-soft); }
+.moreButton :global(.anticon) { font-size: 11px; }
 .moreButton[aria-expanded='true'] :global(.anticon) { transform: rotate(180deg); }
+.moreRow:not([hidden]) { margin-top: 8px; }
 
-.sectionLink:focus-visible,
-.shortcut:focus-visible {
-  outline: 2px solid var(--brand-strong);
-  outline-offset: 2px;
-}
-
-.shortcuts { padding-block-end: clamp(1.25rem, 3vw, 2rem); }
-
-.shortcuts h2 {
-  margin: 0 0 0.625rem;
-  color: var(--ink);
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.shortcutGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: clamp(0.5rem, 1.5vw, 0.875rem);
-}
-
-.shortcut {
-  display: grid;
-  min-block-size: 72px;
-  min-inline-size: 0;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+.shortcuts {
+  display: flex;
   align-items: center;
-  gap: 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: clamp(0.625rem, 1.5vw, 0.875rem);
-  color: var(--ink);
-  background: var(--surface, white);
+  gap: 10px;
+  margin-inline-start: auto;
+}
+.shortcuts .shortcut {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 13px;
+  min-height: 36px;
+  background: var(--surface);
+  border: 1px solid var(--header-line);
+  border-radius: 8px;
+  color: var(--secondary);
+  font-size: .8125rem;
+  font-weight: 600;
   text-decoration: none;
+  line-height: 1.3;
 }
-
-.shortcut:hover {
-  border-color: var(--brand);
-  color: var(--ink);
+.shortcuts .shortcut:hover { color: var(--brand-strong); border-color: var(--border); background: var(--brand-soft); }
+.shortcuts .shortcut[data-primary='true'] {
+  color: white;
+  background: var(--brand);
+  border-color: transparent;
 }
-
-.shortcutIcon {
-  display: grid;
-  inline-size: 40px;
-  block-size: 40px;
-  place-items: center;
-  border-radius: 10px;
-  color: var(--brand-strong);
-  background: var(--brand-soft);
-  font-size: 1.125rem;
-}
-
-.shortcutText {
-  display: grid;
-  gap: 0.125rem;
-  line-height: 1.4;
-}
-
-.shortcutText > span { color: var(--muted); font-size: 0.8125rem; }
-.shortcutArrow { color: var(--brand-strong); }
+.shortcuts .shortcut[data-primary='true']:hover { background: var(--brand-strong); }
 
 @media (max-width: 991px) {
   .sidebarNav {
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
-    gap: 0.125rem;
+    gap: 2px;
     padding: 0;
+    border-top: 0;
   }
-
-  .sidebarLink {
-    min-block-size: 52px;
+  .sidebarNav .sidebarLink {
+    min-block-size: 54px;
     flex-direction: column;
     justify-content: center;
-    gap: 0.1875rem;
-    padding: 0.3125rem 0.125rem;
+    gap: 4px;
+    padding: 5px 2px;
     color: var(--muted);
-    font-size: 0.6875rem;
+    font-size: .6875rem;
     text-align: center;
+    line-height: 1.3;
   }
-
-  .sidebarLink:hover {
-    color: var(--brand-strong);
-    background: var(--brand-soft);
-  }
-
-  .sidebarLink:focus-visible {
-    outline-color: var(--brand-strong);
-    outline-offset: -2px;
-  }
-
-  .sidebarLink[aria-current]::before {
-    inset: auto calc(50% - 0.5rem) 2px;
-    border-inline-start: 0;
-    border-block-end: 2px solid currentColor;
-  }
-
-  .sidebarIcon { flex-basis: auto; font-size: 1.1875rem; }
+  .sidebarNav .sidebarLink:is(:hover, [aria-current]) { color: var(--brand); background: var(--brand-soft); box-shadow: none; }
+  .sidebarNav .sidebarLink:focus-visible { outline-color: var(--brand); outline-offset: -2px; }
   .compact .primaryLabel { display: inline; }
+  .sectionNav { max-width: 100%; }
+  .sectionRow, .moreRow { overflow-x: auto; scrollbar-width: thin; gap: 2px; }
+  .sectionNav .sectionLink { padding-inline: 10px; font-size: .8125rem; }
+  .sectionNav .sectionRow .sectionLink:focus-visible, .sectionNav .moreRow .sectionLink:focus-visible { outline-offset: -2px; }
+  .moreRow { padding-bottom: 0; }
+  .shortcuts { margin-inline: auto; gap: 6px; }
+  .shortcuts::before {
+    content: '';
+    flex: 0 0 34px;
+    height: 34px;
+    background: url('/images/milk-jar.svg') center / contain no-repeat;
+    filter: drop-shadow(1px 0 white) drop-shadow(-1px 0 white)
+      drop-shadow(0 1px white) drop-shadow(0 -1px white);
+  }
+  .shortcuts .shortcut { font-size: .75rem; padding-inline: 10px; min-block-size: 42px; }
 }
 
-@media (max-width: 767px) {
-  .sectionLink {
-    min-block-size: 44px;
-    padding-inline: 0.625rem;
-    font-size: 0.8125rem;
-  }
+@media (max-width: 480px) {
+  .shortcuts { flex: 1; }
+  .shortcuts .shortcut { flex: 1 0 auto; padding-inline: 4px; gap: 4px; }
+  .sectionNav .sectionLink { font-size: .75rem; padding-inline: 8px; }
+}
+@media (max-width: 410px) {
+  .shortcut svg { display: none; }
+}
+@media (max-width: 375px) {
+  .sectionNav .sectionLink { padding-inline: 7px; }
+}
+@media (max-width: 355px) {
+  .shortcuts::before { display: none; }
+  .sidebarNav .sidebarLink { font-size: .625rem; padding-inline: 0; letter-spacing: -.025em; }
+  .sectionNav .sectionLink { font-size: .6875rem; padding-inline: 4px; gap: 3px; }
 }

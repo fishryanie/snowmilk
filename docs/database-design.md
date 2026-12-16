@@ -78,6 +78,8 @@ Một document cho mỗi ngày Việt Nam, chỉ có `_id`, `saleDate`, `cashRec
 
 `financesources` lưu mã nguồn, tên, chiều giao dịch (`income` hoặc `expense`) và phạm vi (`business` hoặc `personal`). Chỉ chủ tiệm được thêm nguồn. Mỗi tên sau khi chuẩn hóa là duy nhất trong cùng chiều giao dịch. Máy chủ kiểm tra chiều và lấy phạm vi từ nguồn khi ghi. Quyền xem sổ cá nhân áp dụng cho cả tên nguồn, từng giao dịch, tổng và biểu đồ.
 
+Trên dashboard, chủ tiệm chọn nguồn thu làm mốc 100% cho từng nhóm chi. `PATCH /api/finance/sources` nhận `expenseId` và `incomeId`, kiểm tra hai nguồn cùng phạm vi rồi lưu `comparisonIncomeId` trên nhóm chi. Giá trị `null` chọn tổng thu trong phạm vi đó. Khi chưa có trường này, nhóm nhập hàng bán sữa dùng doanh thu tiệm sữa, các nhóm còn lại dùng tổng thu cùng phạm vi. Dashboard tính lại tỷ lệ theo kỳ đã chọn và giữ nguyên các chứng từ. Người xem chỉ lưu lựa chọn riêng trong trình duyệt.
+
 | Dữ liệu gốc | Chiều | Nguồn / nhóm |
 | --- | --- | --- |
 | `sales` | Thu | Tiệm sữa, tính từ tiền mặt và chuyển khoản |
@@ -99,17 +101,13 @@ Chi phí ngoài nhập hàng/tài sản: điện, nước, mặt bằng, vận c
 
 Chứng từ gom các khoản tiệt trùng được thanh toán cùng lúc. Lưu ngày trả, bên nhận, nguồn tiền, tổng số lít, tổng tiền và `lines[]` tham chiếu từng expense/phiếu nhập. Một lần thanh toán có thể chốt nhiều khoản cuối tuần; các expense tương ứng được chuyển sang `paid` và lưu `paymentId`, `paidAt`.
 
-### `settings`
-
-Key-value cho các tham số vận hành từ sheet `Thiết lập`.
-
 ### `importlogs`
 
 Lưu hash file, thời điểm import, tổng dòng hợp lệ/lỗi theo sheet. Lỗi chi tiết dùng tên `rowErrors` để tránh pathname `errors` dành riêng của Mongoose.
 
 ## Chỉ mục
 
-- Unique: `products.code`, `productsizes.code`, `productsizes.name`, `ingredients.code`, `equipment.code`, `milkbatches.code`, `settings.key`.
+- Unique: `products.code`, `productsizes.code`, `productsizes.name`, `ingredients.code`, `equipment.code`, `milkbatches.code`.
 - Unique: `sales.saleDate` (mỗi ngày một bản chốt).
 - Sparse/index: `legacyId` trên các bản ghi có nguồn Excel.
 - Date index: `sales.saleDate`, `purchases.purchaseDate`, `expenses.expenseDate`.

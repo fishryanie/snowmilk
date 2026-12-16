@@ -9,7 +9,7 @@ test('the owner has five primary areas with a daily-work destination for each', 
     ['sales', '/sales'],
     ['purchases', '/purchases'],
     ['finance', '/expenses'],
-    ['settings', '/settings'],
+    ['settings', '/storefront/settings'],
   ]);
   const finance = areas.find(({ id }) => id === 'finance');
   expect(finance?.links.map(({ href }) => href)).toEqual(['/expenses', '/finance', '/equipment']);
@@ -29,6 +29,7 @@ test('deep links select their area without matching unrelated path prefixes', ()
   expect(resolveNavigation('/')).toMatchObject({ areaId: 'overview' });
   expect(resolveNavigation('/zalo/settings')).toMatchObject({ areaId: 'sales', route: { href: '/zalo' } });
   expect(resolveNavigation('/storefront/settings')).toMatchObject({ areaId: 'settings' });
+  expect(resolveNavigation('/settings')).toBeUndefined();
   expect(resolveNavigation('/equipment')).toMatchObject({ areaId: 'finance' });
   expect(resolveNavigation('/sales-other')).toBeUndefined();
 });

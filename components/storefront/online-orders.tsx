@@ -26,14 +26,14 @@ type OrderList = { orders: AdminOrderSummary[]; nextCursor: string | null };
 type Filter = { phone: string; status: string; cursors: string[] };
 
 const statusIcons = {
-  awaiting_payment: <ClockCircleOutlined style={{ color: '#ad6800' }} />,
-  payment_review: <SearchOutlined style={{ color: '#d46b08' }} />,
-  paid: <DollarOutlined style={{ color: '#389e0d' }} />,
-  preparing: <CoffeeOutlined style={{ color: '#08979c' }} />,
-  delivering: <CarOutlined style={{ color: '#1677ff' }} />,
-  completed: <CheckCircleOutlined style={{ color: '#389e0d' }} />,
-  cancelled: <StopOutlined style={{ color: '#cf1322' }} />,
-  expired: <CloseCircleOutlined style={{ color: '#8c8c8c' }} />,
+  awaiting_payment: <ClockCircleOutlined style={{ color: 'var(--amber)' }} />,
+  payment_review: <SearchOutlined style={{ color: 'var(--amber)' }} />,
+  paid: <DollarOutlined style={{ color: 'var(--success)' }} />,
+  preparing: <CoffeeOutlined style={{ color: 'var(--success)' }} />,
+  delivering: <CarOutlined style={{ color: 'var(--brand)' }} />,
+  completed: <CheckCircleOutlined style={{ color: 'var(--success)' }} />,
+  cancelled: <StopOutlined style={{ color: 'var(--danger)' }} />,
+  expired: <CloseCircleOutlined style={{ color: 'var(--muted)' }} />,
 };
 
 export function OnlineOrders() {
@@ -61,7 +61,7 @@ export function OnlineOrders() {
         }
       />
       <OnlineError error={query.error} retry={() => void query.reload()} />
-      <Card>
+      <Card className='surface-card'>
         <div className='storefront-toolbar'>
           <Input.Search
             allowClear
@@ -86,7 +86,6 @@ export function OnlineOrders() {
           <Typography.Text type='secondary'>Tự cập nhật mỗi 15 giây · 50 đơn/trang</Typography.Text>
         </div>
         <Table<AdminOrderSummary>
-          bordered
           rowKey='id'
           size='small'
           dataSource={query.data?.orders ?? []}
@@ -136,9 +135,9 @@ export function OnlineOrders() {
             {
               key: 'delete',
               align: 'center',
-              title: 'Actions',
-              render: (_, order) => [
-                <Tooltip title='Xóa đơn' key='delete'>
+              title: 'Xóa',
+              render: (_, order) => (
+                <Tooltip title='Xóa đơn'>
                   <Button
                     type='text'
                     size='small'
@@ -148,8 +147,15 @@ export function OnlineOrders() {
                     disabled={!canWrite}
                     onClick={() => setAction({ order, target: 'delete' })}
                   />
-                </Tooltip>,
-                <Tooltip title={orderTransitions[order.status].includes('cancelled') ? 'Hủy đơn' : 'Đơn đã kết thúc, không thể hủy'} key='cancel'>
+                </Tooltip>
+              ),
+            },
+            {
+              key: 'cancel',
+              align: 'center',
+              title: 'Hủy đơn',
+              render: (_, order) => (
+                <Tooltip title={orderTransitions[order.status].includes('cancelled') ? 'Hủy đơn' : 'Đơn đã kết thúc, không thể hủy'}>
                   <Button
                     type='text'
                     size='small'
@@ -159,11 +165,18 @@ export function OnlineOrders() {
                     disabled={!canWrite || !orderTransitions[order.status].includes('cancelled')}
                     onClick={() => setAction({ order, target: 'cancelled' })}
                   />
-                </Tooltip>,
-                <Tooltip title='Xem chi tiết' key='view'>
+                </Tooltip>
+              ),
+            },
+            {
+              key: 'view',
+              align: 'center',
+              title: 'Chi tiết',
+              render: (_, order) => (
+                <Tooltip title='Xem chi tiết'>
                   <Button type='text' size='small' aria-label={`Xem chi tiết đơn ${order.code}`} icon={<EyeOutlined />} onClick={() => setSelected(order.id)} />
-                </Tooltip>,
-              ],
+                </Tooltip>
+              ),
             },
           ]}
         />

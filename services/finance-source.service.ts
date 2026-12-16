@@ -8,8 +8,8 @@ import { connectMongo } from "@/lib/mongodb";
 import { FinanceSourceModel, type SourceDocument } from "@/models/FinanceSource";
 import { DomainError, duplicateKey } from "@/services/v2/errors";
 
-function toSource({ _id, name, direction, scope }: SourceDocument): FinanceSource {
-  return { id: _id, name, direction, scope };
+function toSource({ _id, name, direction, scope, comparisonIncomeId }: SourceDocument): FinanceSource {
+  return { id: _id, name, direction, scope, comparisonIncomeId };
 }
 
 export async function listFinanceSources(includePersonal: boolean) {
@@ -23,7 +23,29 @@ export async function listFinanceSources(includePersonal: boolean) {
   return [...catalog.values()];
 }
 
-export async function createFinanceSource(input: Omit<FinanceSource, "id">) {
+export async function setExpenseComparison(expenseId: string, incomeId: string | null) {
+  const catalog = await listFinanceSources(true);
+  const group = catalog.find((source) => source.id === expenseId && source.direction === "expense");
+  if (!group) throw new DomainError("Nhóm chi không hợp lệ.");
+  if (incomeId !== null && !catalog.some((source) =>
+    source.id === incomeId && source.direction === "income" && source.scope === group.scope
+  )) {
+    throw new DomainError("Hãy chọn nguồn thu cùng phạm vi với nhóm chi.");
+  }
+
+  // Default groups can exist in the catalog before they have a database record.
+  await FinanceSourceModel.updateOne(
+    { _id: group.id, direction: "expense", scope: group.scope },
+    {
+      $set: { comparisonIncomeId: incomeId },
+      $setOnInsert: { name: group.name, nameKey: sourceNameKey(group.name) },
+    },
+    { upsert: true, runValidators: true },
+  );
+  return { expenseId, incomeId };
+}
+
+export async function createFinanceSource(input: Pick<FinanceSource, "name" | "direction" | "scope">) {
   const name = normalizeSourceName(input.name);
   const nameKey = sourceNameKey(name);
   const conflict = new DomainError("Tên nguồn này đã được sử dụng.", 409);

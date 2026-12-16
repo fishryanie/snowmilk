@@ -62,7 +62,6 @@ const areas: NavigationArea[] = [
     id: 'settings',
     label: 'Cài đặt',
     links: [
-      { href: '/settings', label: 'Cài đặt chung', title: 'Cài đặt hệ thống', permission: 'settings:manage' },
       { href: '/storefront/settings', label: 'Shop & QR', title: 'Shop & QR chuyển khoản', permission: 'catalog:read' },
       { href: '/employees', label: 'Nhân viên & quyền', title: 'Nhân viên & phân quyền', permission: 'team:manage', v2Only: true },
     ],

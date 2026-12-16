@@ -48,6 +48,7 @@ import type { ColumnsType } from 'antd/es/table';
 import dayjs, { type Dayjs } from 'dayjs';
 import dynamic from 'next/dynamic';
 import { useMemo, useState, type Key } from 'react';
+import { PeriodPresets } from '@/components/common/period-presets';
 import { PageHeader } from '@/components/common/page-header';
 import { useApiData } from '@/hooks/use-api-data';
 import { formatDate, formatNumber, formatVnd, formatVndInput, parseVndInput } from '@/lib/formatters';
@@ -816,12 +817,7 @@ export default function PurchasesPage() {
                       />
                     </Card>
                   </div>
-                  <div className='purchase-date-shortcuts' aria-label='Chọn nhanh khoảng ngày'>
-                    <Button size='small' type={isToday ? 'primary' : 'default'} onClick={() => changeDateRange(todayRange())}>Hôm nay</Button>
-                    <Button size='small' onClick={() => changeDateRange([dayjs(today).subtract(6, 'day').format('YYYY-MM-DD'), today])}>7 ngày qua</Button>
-                    <Button size='small' onClick={() => changeDateRange([dayjs(today).startOf('month').format('YYYY-MM-DD'), today])}>Tháng này</Button>
-                    <Button size='small' type={dateRange === null ? 'primary' : 'default'} onClick={() => changeDateRange(null)}>Tất cả</Button>
-                  </div>
+                  <PeriodPresets range={dateRange} onChange={changeDateRange} allowAll />
                   <div className='purchase-mobile-search-row'>
                     <div className='purchase-mobile-search'>
                       <Input
@@ -1004,6 +1000,7 @@ export default function PurchasesPage() {
                       current={safeMobilePage}
                       pageSize={mobilePageSize}
                       total={visiblePurchases.length}
+                      showLessItems
                       showSizeChanger={false}
                       size='small'
                       align='center'

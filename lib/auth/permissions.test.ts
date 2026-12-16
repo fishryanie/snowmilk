@@ -36,6 +36,7 @@ describe("RBAC", () => {
     expect(permissionForRequest("/api/expenses", "POST")).toBe(
       "finance:write",
     );
+    expect(permissionForRequest("/api/finance/sources", "PATCH")).toBe("finance:write");
   });
 });
 

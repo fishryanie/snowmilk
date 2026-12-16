@@ -9,8 +9,14 @@ const schema = new Schema<SourceDocument>({
   nameKey: { type: String, required: true, immutable: true },
   direction: { type: String, enum: financeDirections, required: true, immutable: true },
   scope: { type: String, enum: expenseScopes, required: true, immutable: true },
+  comparisonIncomeId: { type: String },
 }, { versionKey: false });
 schema.index({ direction: 1, nameKey: 1 }, { unique: true });
+
+const cached = mongoose.models.FinanceSource;
+if (process.env.NODE_ENV !== "production" && cached && !cached.schema.path("comparisonIncomeId")) {
+  mongoose.deleteModel("FinanceSource");
+}
 
 export const FinanceSourceModel: Model<SourceDocument> = mongoose.models.FinanceSource ??
   mongoose.model("FinanceSource", schema);

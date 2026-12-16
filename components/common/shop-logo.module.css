@@ -1,0 +1,50 @@
+/* The sign is 1565 × 1005. Frame the artwork without the poster's border and fine print. */
+.wordmark {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  aspect-ratio: 1095 / 530;
+}
+.fallback {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: var(--brand);
+  font-size: 1.35rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -.04em;
+  text-align: center;
+}
+.wordmark img {
+  position: absolute;
+  filter: brightness(1.055) contrast(1.04);
+  max-width: none;
+  width: calc(1565 / 1095 * 100%);
+  height: auto;
+  left: calc(-235 / 1095 * 100%);
+  top: calc(-134 / 530 * 100%);
+}
+
+/* In the sidebar the jar sits beside the lettering, so only show the name. */
+.wordmark[data-variant="horizontal"] {
+  aspect-ratio: 1060 / 230;
+  flex: 1;
+  min-width: 0;
+  /* Screen the reversed lettering over the sidebar's continuous gradient. */
+  mix-blend-mode: screen;
+}
+.wordmark[data-variant="horizontal"] img {
+  filter: grayscale(1) invert(1) contrast(1.2) brightness(1.7);
+  width: calc(1565 / 1060 * 100%);
+  left: calc(-265 / 1060 * 100%);
+  top: calc(-394 / 230 * 100%);
+  /* Exclude the sign's jar and curved flourishes, keeping the Vietnamese accents. */
+  clip-path: polygon(
+    0 39%, 34% 39%, 34% 41%, 45.6% 41%, 46% 42.5%, 57% 42.5%,
+    57% 39%, 70% 39%, 70% 41%, 100% 41%, 100% 59%, 52% 59%,
+    52% 63%, 46% 63%, 46% 59%, 28% 59%, 28% 61%, 0 61%
+  );
+}
+.wordmark[data-variant="horizontal"] .fallback { font-size: 1.125rem; color: inherit; }

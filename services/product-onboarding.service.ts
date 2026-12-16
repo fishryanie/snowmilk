@@ -2,7 +2,7 @@ import {
   calculateInlinePackagingUnitCost,
   calculateOnboardingProductCost,
 } from "@/lib/calculations/product-onboarding";
-import { applySellingFixedCost, calculateIngredientCostWithUnits } from "@/lib/calculations/costing";
+import { applySellingFixedCost, calculateIngredientCostWithUnits, productCostRates } from "@/lib/calculations/costing";
 import {
   calculatePreparationUsageCost,
   normalizedPreparationCostSource,
@@ -21,7 +21,6 @@ import {
   normalizeProductGroupName,
   productGroupBusinessLineCode,
 } from "@/lib/product-groups";
-import { resolveSettingValue, sellingCostSettingKeys, sellingFixedCostPerCup } from "@/lib/settings";
 import type { ProductOnboardingInput } from "@/lib/validators/product-onboarding";
 import { vietnamDateKey, vietnamDayBoundary } from "@/lib/vietnam-date";
 import { Ingredient } from "@/models/Ingredient";
@@ -29,7 +28,6 @@ import { MilkBatch } from "@/models/MilkBatch";
 import { Product } from "@/models/Product";
 import { ProductGroup } from "@/models/ProductGroup";
 import { Purchase } from "@/models/Purchase";
-import { Setting } from "@/models/Setting";
 
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -93,17 +91,6 @@ async function createIngredientWithCode(
   }
 
   throw new Error("Không thể tạo mã bao bì. Vui lòng thử lại.");
-}
-
-async function costSettings() {
-  const settings = await Setting.find({ key: { $in: sellingCostSettingKeys } }).lean();
-  const settingsByKey = new Map(
-    settings.map((setting) => [setting.key, Number(setting.value ?? 0)]),
-  );
-  return {
-    overheadRate: resolveSettingValue(settingsByKey, "overhead_bien_doi"),
-    allocatedFixedCost: sellingFixedCostPerCup(settingsByKey),
-  };
 }
 
 async function createInlinePackaging(
@@ -416,7 +403,6 @@ async function buildProductPayload(input: ProductOnboardingInput) {
     null;
   try {
     packagingResult = await resolvePackaging(input.packagingItems);
-    const settings = await costSettings();
     const packagingCost = packagingResult.items.reduce(
       (total, item) => total + item.amount,
       0,
@@ -425,7 +411,7 @@ async function buildProductPayload(input: ProductOnboardingInput) {
       milkCost: preparation.milkCost,
       toppingCost: preparation.toppingCost,
       packagingCost,
-      ...settings,
+      ...productCostRates,
     });
     const toppingGrams = preparation.toppingItems.reduce((total, item) => {
       try {
@@ -465,7 +451,7 @@ async function buildProductPayload(input: ProductOnboardingInput) {
         packagingItems: packagingResult.items,
         overheadCost: costs.overheadCost,
         variableCost: costs.variableCost,
-        allocatedFixedCost: settings.allocatedFixedCost,
+        allocatedFixedCost: productCostRates.allocatedFixedCost,
         fullCost: costs.fullCost,
         hasCostWarning:
           preparation.ingredientItems.some((item) => item.unitCost <= 0) ||
@@ -488,7 +474,7 @@ export async function loadProductOnboardingData() {
   await connectMongo();
   const now = new Date();
   const asOfDate = vietnamDateKey(now);
-  const [products, groups, batches, ingredients, purchases, settings] =
+  const [products, groups, batches, ingredients, purchases] =
     await Promise.all([
       Product.find().sort({ createdAt: -1 }).lean(),
       ProductGroup.find({ isActive: true }).sort({ name: 1 }).lean(),
@@ -502,7 +488,6 @@ export async function loadProductOnboardingData() {
           "itemCode itemName category costUnit convertedQuantity purchaseDate",
         )
         .lean(),
-      costSettings(),
     ]);
   const toppingRanking = calculateToppingRanking({
     ingredients,
@@ -520,7 +505,7 @@ export async function loadProductOnboardingData() {
   return {
     products: products.map((product) => ({
       ...product,
-      ...applySellingFixedCost(product, settings.allocatedFixedCost),
+      ...applySellingFixedCost(product, productCostRates.allocatedFixedCost),
     })),
     groups: [...groupNames].toSorted((left, right) =>
       left.localeCompare(right, "vi"),
@@ -528,7 +513,6 @@ export async function loadProductOnboardingData() {
     batches,
     ingredients,
     toppingRanking,
-    costSettings: settings,
   };
 }
 
@@ -622,8 +606,6 @@ export async function recalculateComposedProductCosts(batchId?: string) {
   const products = await Product.find(filter).lean();
   if (products.length === 0) return;
 
-  const settings = await costSettings();
-
   await Promise.all(
     products.map(async (product) => {
       const storedItems = (product.ingredientItems ?? []) as RecalculationIngredientItem[];
@@ -673,7 +655,7 @@ export async function recalculateComposedProductCosts(batchId?: string) {
         milkCost: usage.milkCost,
         toppingCost: usage.toppingCost,
         packagingCost,
-        ...settings,
+        ...productCostRates,
       });
       await Product.findByIdAndUpdate(product._id, {
         $set: {
@@ -691,7 +673,7 @@ export async function recalculateComposedProductCosts(batchId?: string) {
           toppingCost: usage.toppingCost,
           overheadCost: costs.overheadCost,
           variableCost: costs.variableCost,
-          allocatedFixedCost: settings.allocatedFixedCost,
+          allocatedFixedCost: productCostRates.allocatedFixedCost,
           fullCost: costs.fullCost,
           hasCostWarning:
             usage.ingredientItems.some((item) => item.unitCost <= 0) ||

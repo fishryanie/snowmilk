@@ -3,6 +3,7 @@
 import { Alert, Button, Card, DatePicker, Skeleton, Space, Tabs } from "antd";
 import dayjs from "dayjs";
 import { useState } from "react";
+import { PageHeader } from "@/components/common/page-header";
 import { FixedExpensesDrawer } from "@/components/expenses/fixed-expenses-drawer";
 import { useApiQuery } from "@/hooks/use-api-data";
 import { financeMonthRange, type FinanceMonthReport } from "@/lib/finance";
@@ -49,19 +50,20 @@ export function FinanceWorkspace({ today }: { today: string }) {
 
   return (
     <div className="page-wrap">
-      <header className={styles.workspaceHeader}>
-        <div className={styles.period}>
-          <h1>Nguồn thu chi</h1>
-          <DatePicker aria-label="Chọn tháng" picker="month" value={dayjs(`${month}-01`)}
-            format="MM/YYYY" allowClear={false} onChange={(date) => { if (date) setMonth(date.format("YYYY-MM")); }} />
-          {month !== currentMonth ? <Button type="link" onClick={() => setMonth(currentMonth)}>Tháng này</Button> : null}
-        </div>
-        <Space wrap>
-          <Button href="/sales">Chốt tiệm sữa</Button>
-          <Button href="/expenses">Sổ chi phí</Button>
-          <FixedExpensesDrawer />
-        </Space>
-      </header>
+      <PageHeader
+        title="Nguồn thu chi"
+        description="Quản lý nguồn thu, nhóm chi và giao dịch cá nhân theo tháng."
+        actions={
+          <Space wrap>
+            <DatePicker aria-label="Chọn tháng" picker="month" value={dayjs(`${month}-01`)}
+              format="MM/YYYY" allowClear={false} onChange={(date) => { if (date) setMonth(date.format("YYYY-MM")); }} />
+            {month !== currentMonth ? <Button type="link" onClick={() => setMonth(currentMonth)}>Tháng này</Button> : null}
+            <Button href="/sales">Chốt tiệm sữa</Button>
+            <Button href="/expenses">Sổ chi phí</Button>
+            <FixedExpensesDrawer />
+          </Space>
+        }
+      />
       {query.error || catalog.error ? (
         <Alert type="error" showIcon title="Không tải được sổ thu chi" description={query.error?.message ?? catalog.error?.message}
           action={<Button onClick={() => { query.refresh(); catalog.refresh(); }}>Thử lại</Button>} />

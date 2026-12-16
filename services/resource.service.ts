@@ -4,9 +4,12 @@ import {
   calculateIngredientCostWithUnits,
   calculateProductCost,
   calculatePurchasePricing,
+  productCostRates,
 } from "@/lib/calculations/costing";
 import {
+  calculateBatchElectricityCost,
   calculatePreparationBatchCost,
+  preparationUtilities,
   type PreparationBatchType,
 } from "@/lib/calculations/preparation-batch";
 import {
@@ -18,7 +21,6 @@ import {
   resourceModels,
   resourceSearchFields,
 } from "@/lib/resource-registry";
-import { resolveSettingValue, sellingCostSettingKeys, sellingFixedCostPerCup } from "@/lib/settings";
 import { expenseSourceId } from "@/lib/finance-sources";
 import { businessExpenseFilter, expenseLogFilter } from "@/lib/finance";
 import {
@@ -45,7 +47,6 @@ import { Expense } from "@/models/Expense";
 import { MilkBatch } from "@/models/MilkBatch";
 import { Product } from "@/models/Product";
 import { Purchase } from "@/models/Purchase";
-import { Setting } from "@/models/Setting";
 import { ProductSize } from "@/models/Size";
 import {
   ingredientCodePrefix,
@@ -167,22 +168,12 @@ async function batchPayload(
   code: string,
   editingId?: string,
 ) {
-  const [ingredients, settings, duplicate] = await Promise.all([
+  const [ingredients, duplicate] = await Promise.all([
     Ingredient.find({
       _id: {
         $in: payload.ingredients.map((item) => item.ingredientId),
       },
       isActive: true,
-    }).lean(),
-    Setting.find({
-      key: {
-        $in: [
-          "cong_suat_bep_mac_dinh_kw",
-          "gia_dien_d_kwh",
-          "dien_khac_moi_me_d",
-          "nuoc_ve_sinh_moi_me_d",
-        ],
-      },
     }).lean(),
     MilkBatch.exists({
       name: payload.name,
@@ -226,28 +217,7 @@ async function batchPayload(
       costUnit,
     };
   });
-  const settingsByKey = new Map(
-    settings.map((setting) => [setting.key, Number(setting.value ?? 0)]),
-  );
-  const stoveKw = resolveSettingValue(
-    settingsByKey,
-    "cong_suat_bep_mac_dinh_kw",
-  );
-  const electricityPrice = resolveSettingValue(
-    settingsByKey,
-    "gia_dien_d_kwh",
-  );
-  const otherElectricityCost = resolveSettingValue(
-    settingsByKey,
-    "dien_khac_moi_me_d",
-  );
-  const waterCleaningCost = resolveSettingValue(
-    settingsByKey,
-    "nuoc_ve_sinh_moi_me_d",
-  );
-  const electricityCost =
-    payload.cookingHours * stoveKw * electricityPrice +
-    otherElectricityCost;
+  const electricityCost = calculateBatchElectricityCost(payload.cookingHours);
   const batchType = payload.batchType ?? "milk_base";
   const outputQuantity =
     Number(payload.outputQuantity ?? 0) || Number(payload.actualLiters ?? 0);
@@ -265,7 +235,7 @@ async function batchPayload(
       costUnit: item.costUnit,
     })),
     electricityCost,
-    waterCleaningCost,
+    waterCleaningCost: preparationUtilities.waterCleaningCost,
   });
 
   return {
@@ -279,10 +249,7 @@ async function batchPayload(
     costPerBaseUnit: costs.costPerBaseUnit,
     actualLiters: costs.actualLiters,
     cookingHours: payload.cookingHours,
-    stoveKw,
-    electricityPrice,
-    otherElectricityCost,
-    waterCleaningCost,
+    ...preparationUtilities,
     ingredientCost: costs.ingredientCost,
     electricityCost,
     totalCost: costs.totalCost,
@@ -322,7 +289,6 @@ async function productPayload(
   const batch = await MilkBatch.findOne()
       .sort({ cookedAt: -1, createdAt: -1 })
       .lean();
-  const settings = await Setting.find({ key: { $in: sellingCostSettingKeys } }).lean();
   if (!topping) {
     throw new Error("Topping không tồn tại hoặc đã ngừng kích hoạt.");
   }
@@ -348,10 +314,6 @@ async function productPayload(
   if (duplicate) {
     throw new Error("Sản phẩm với topping và size này đã tồn tại.");
   }
-  const settingsByKey = new Map(
-    settings.map((setting) => [setting.key, Number(setting.value ?? 0)]),
-  );
-  const allocatedFixedCost = sellingFixedCostPerCup(settingsByKey);
   const milkCost = Number(size.milkMl ?? 0) * Number(batch?.costPerMl ?? 0);
   const toppingCost = calculateIngredientCostWithUnits({
     quantity: payload.toppingGrams,
@@ -367,11 +329,7 @@ async function productPayload(
     milkCost,
     toppingCost,
     packagingCost,
-    overheadRate: resolveSettingValue(
-      settingsByKey,
-      "overhead_bien_doi",
-    ),
-    allocatedFixedCost,
+    ...productCostRates,
   });
 
   return {
@@ -392,7 +350,7 @@ async function productPayload(
     packagingCost,
     overheadCost: costs.overheadCost,
     variableCost: costs.variableCost,
-    allocatedFixedCost,
+    allocatedFixedCost: productCostRates.allocatedFixedCost,
     fullCost: costs.fullCost,
     hasCostWarning:
       costs.fullCost > Number(size.sellingPrice ?? 0) * 2,
@@ -964,12 +922,11 @@ export async function listResources(
   }
   const queryOptions = { sort, limit: Math.min(options.limit ?? 250, 500), batchSize: 500 };
   if (resource === "products") {
-    const [products, settings] = await Promise.all([
-      Product.find(filter, null, queryOptions).lean(),
-      Setting.find({ key: { $in: sellingCostSettingKeys } }).lean(),
-    ]);
-    const allocation = sellingFixedCostPerCup(new Map(settings.map(({ key, value }) => [key, Number(value)])));
-    return products.map((product) => ({ ...product, ...applySellingFixedCost(product, allocation) }));
+    const products = await Product.find(filter, null, queryOptions).lean();
+    return products.map((product) => ({
+      ...product,
+      ...applySellingFixedCost(product, productCostRates.allocatedFixedCost),
+    }));
   }
   const query = model.find(filter, null, queryOptions);
   const records = await query.lean();

@@ -2,11 +2,9 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 import { Types, type ClientSession } from "mongoose";
-import { applySellingFixedCost } from "@/lib/calculations/costing";
+import { applySellingFixedCost, productCostRates } from "@/lib/calculations/costing";
 import { connectMongo } from "@/lib/mongodb";
-import { sellingCostSettingKeys, sellingFixedCostPerCup } from "@/lib/settings";
 import { Product } from "@/models/Product";
-import { Setting } from "@/models/Setting";
 import { calculateSalesDay, multiplyDecimalRateToVnd } from "@/lib/v2/money";
 import type {
   CloseSalesDayInput,
@@ -577,11 +575,9 @@ export async function closeSalesDay(
       const products = await Product.find({
         code: { $in: (day.lines as AnyDocument[]).map((line) => line.skuCodeSnapshot) },
       }).select("code fullCost variableCost allocatedFixedCost").session(session).lean();
-      const settings = await Setting.find({ key: { $in: sellingCostSettingKeys } }).session(session).lean();
-      const allocation = sellingFixedCostPerCup(new Map(settings.map(({ key, value }) => [key, Number(value)])));
       const costByCode = new Map(products.map((product) => [
         String(product.code),
-        applySellingFixedCost(product, allocation).fullCost,
+        applySellingFixedCost(product, productCostRates.allocatedFixedCost).fullCost,
       ]));
       for (const line of day.lines as AnyDocument[]) {
         const unitCost = costByCode.get(String(line.skuCodeSnapshot));
