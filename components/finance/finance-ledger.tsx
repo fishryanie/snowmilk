@@ -169,7 +169,8 @@ export function FinanceLedger({ entries, today, periodEnd, sources, direction }:
   entries: FinanceEntry[]; today: string; periodEnd: string; sources: FinanceSource[];
 }) {
   const names = new Map(sources.map((source) => [source.id, source.name]));
-  const [sourceId, setSourceId] = useState<string>();
+  const [selectedSourceId, setSourceId] = useState<string>();
+  const sourceId = selectedSourceId && names.has(selectedSourceId) ? selectedSourceId : undefined;
   const { message } = App.useApp();
   const [status, setStatus] = useState<(typeof statusOptions)[number]["value"]>("all");
   const [search, setSearch] = useState("");

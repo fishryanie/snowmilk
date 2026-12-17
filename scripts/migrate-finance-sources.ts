@@ -30,7 +30,9 @@ export async function migrateFinanceSources(db: Db, apply = false) {
   }
   const missing = [...defaults.values()].map(sourceDocument).filter((source) => {
     const found = existing.find((item) => item._id === source._id);
-    if (found && (found.direction !== source.direction || found.scope !== source.scope || found.nameKey !== source.nameKey)) {
+    // Expense groups can be renamed without changing their role in the ledger.
+    if (found && (found.direction !== source.direction || found.scope !== source.scope ||
+      found.nameKey !== (source.direction === "expense" ? sourceNameKey(found.name) : source.nameKey))) {
       throw new Error("Nguồn mặc định bị xung đột: " + source._id);
     }
     return !found;

@@ -9,6 +9,7 @@ import { useApiQuery } from "@/hooks/use-api-data";
 import { financeMonthRange, type FinanceMonthReport } from "@/lib/finance";
 import { sourceCatalogUrl, type SourceCatalog } from "@/lib/finance-sources";
 import { AddSource } from "./add-source";
+import { ExpenseGroupActions } from "./expense-group-actions";
 import { FinanceLedger } from "./finance-ledger";
 import { FinanceFunds, SpendingLimit } from "./monthly-planning";
 import styles from "./finance-workspace.module.css";
@@ -76,11 +77,12 @@ export function FinanceWorkspace({ today }: { today: string }) {
                   {sources.filter((source) => source.direction === direction).map((source) => (
                     <li key={source.id}>
                       <strong>{source.name}</strong>
-                      <span>{source.scope === "personal" ? "Chỉ chủ tiệm" : "Tiệm"}</span>
+                      <span className={styles.sourceScope}>{source.scope === "personal" ? "Chỉ chủ tiệm" : "Tiệm"}</span>
+                      {direction === "expense" && catalog.data?.canManage ? <ExpenseGroupActions group={source} /> : null}
                     </li>
                   ))}
                 </ul>
-                <AddSource direction={direction} />
+                {catalog.data?.canManage ? <AddSource direction={direction} /> : null}
               </Card>
             ))}
           </div>

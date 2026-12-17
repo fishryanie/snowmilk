@@ -123,12 +123,22 @@
 
 .sourceList li {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.75rem;
+  align-items: center;
+  gap: 0.5rem;
   padding-block: 0.5rem;
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 
-.sourceList span { color: var(--muted); flex: none; font-size: 0.875rem; }
+.sourceList strong { flex: 1; min-width: 0; }
+.sourceScope { color: var(--muted); font-size: 0.875rem; }
+.sourceList .entryActions { flex: none; }
+
+@media (max-width: 540px), (min-width: 768px) and (max-width: 1100px) {
+  .sourceList li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.125rem 0.5rem;
+  }
+  .sourceList .entryActions { grid-area: 1 / 2 / 3 / 3; }
+}
