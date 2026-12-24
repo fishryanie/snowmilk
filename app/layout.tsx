@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description: profile.description,
     appleWebApp: {
       capable: true,
-      statusBarStyle: 'black-translucent',
+      statusBarStyle: 'default',
       title: profile.displayName,
     },
     other: {

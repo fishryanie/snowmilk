@@ -238,7 +238,16 @@ body {
   .period-presets .ant-btn { padding-inline: 10px; }
 }
 @media (max-width: 991px) {
-  :root { --gutter: clamp(12px, 2.6vw, 22px); }
+  :root {
+    --gutter: clamp(12px, 2.6vw, 22px);
+    --mobile-safe-top: env(safe-area-inset-top, 0px);
+  }
+  @media (display-mode: standalone) {
+    @supports (-webkit-touch-callout: none) {
+      /* Some iOS web apps still blur below the inset. Add no gap when iOS reserves the bar. */
+      :root { --mobile-safe-top: calc(env(safe-area-inset-top, 0px) + min(32px, env(safe-area-inset-top, 0px))); }
+    }
+  }
   html { scroll-padding-block: 16px 98px; }
   .app-sider .brand, .sider-wave,
   .app-header .header-menu-button, .app-header .header-store,
@@ -263,11 +272,11 @@ body {
     position: relative;
     min-block-size: 0;
     gap: 6px;
-    padding: calc(8px + env(safe-area-inset-top)) var(--gutter) 8px;
+    padding: calc(8px + var(--mobile-safe-top)) var(--gutter) 8px;
   }
   .app-header.ant-layout-header:not(:has(nav)) { display: none; }
   .app-layout .app-content { padding: 18px var(--gutter) calc(90px + env(safe-area-inset-bottom)); }
-  .app-header:not(:has(nav)) + .app-content { padding-block-start: calc(18px + env(safe-area-inset-top)); }
+  .app-header:not(:has(nav)) + .app-content { padding-block-start: calc(18px + var(--mobile-safe-top)); }
   html.mobile-keyboard-open .app-sider { visibility: hidden; }
 }
 
