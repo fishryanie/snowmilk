@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description: profile.description,
     appleWebApp: {
       capable: true,
-      statusBarStyle: 'default',
+      statusBarStyle: 'black-translucent',
       title: profile.displayName,
     },
     other: {
@@ -40,7 +40,10 @@ export const viewport: Viewport = {
   initialScale: 1,
   interactiveWidget: 'resizes-content',
   viewportFit: 'cover',
-  themeColor: palette.canvas,
+  themeColor: [
+    { media: '(max-width: 991px)', color: palette.sidebar },
+    { media: '(min-width: 992px)', color: palette.canvas },
+  ],
   colorScheme: 'light',
   width: 'device-width',
 };

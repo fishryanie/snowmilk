@@ -14,7 +14,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     display: 'standalone',
     display_override: ['standalone', 'fullscreen'],
     background_color: colors.canvas,
-    theme_color: colors.primary,
+    theme_color: colors.sidebar,
     icons: [
       { src: '/icon.png', sizes: '512x512', type: 'image/png' },
       { src: '/apple-icon.png', sizes: '180x180', type: 'image/png' },

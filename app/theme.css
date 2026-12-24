@@ -242,12 +242,6 @@ body {
     --gutter: clamp(12px, 2.6vw, 22px);
     --mobile-safe-top: env(safe-area-inset-top, 0px);
   }
-  @media (display-mode: standalone) {
-    @supports (-webkit-touch-callout: none) {
-      /* Some iOS web apps still blur below the inset. Add no gap when iOS reserves the bar. */
-      :root { --mobile-safe-top: calc(env(safe-area-inset-top, 0px) + min(32px, env(safe-area-inset-top, 0px))); }
-    }
-  }
   html { scroll-padding-block: 16px 98px; }
   .app-sider .brand, .sider-wave,
   .app-header .header-menu-button, .app-header .header-store,
@@ -278,6 +272,36 @@ body {
   .app-layout .app-content { padding: 18px var(--gutter) calc(90px + env(safe-area-inset-bottom)); }
   .app-header:not(:has(nav)) + .app-content { padding-block-start: calc(18px + var(--mobile-safe-top)); }
   html.mobile-keyboard-open .app-sider { visibility: hidden; }
+}
+
+@media (max-width: 991px) and (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    /* Give WebKit an opaque, pinned edge to sample instead of the scrolling page. */
+    .app-header.ant-layout-header {
+      position: sticky;
+      border-block-start: var(--mobile-safe-top) solid var(--sidebar);
+      padding-block-start: 8px;
+    }
+    html {
+      background: var(--sidebar);
+      scroll-padding-block-start: calc(var(--mobile-safe-top) + 16px);
+    }
+    html:has(.app-header nav) {
+      /* 42px shortcuts, 8px padding on each side and a 1px divider. */
+      --header-height: calc(var(--mobile-safe-top) + 59px);
+      scroll-padding-block-start: calc(var(--header-height) + 16px);
+    }
+    .app-header.ant-layout-header:not(:has(nav)) {
+      display: block;
+      position: fixed;
+      inset-inline: 0;
+      block-size: var(--mobile-safe-top);
+      padding: 0;
+      border: 0;
+      background: var(--sidebar);
+      pointer-events: none;
+    }
+  }
 }
 
 @media (max-width: 768px) {
