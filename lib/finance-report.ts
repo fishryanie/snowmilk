@@ -7,10 +7,8 @@ type FinancePeriod = {
   from: string;
   to: string;
   sources: FinanceSource[];
-  sales: { saleDate: Date; cashReceived: number; bankTransferReceived: number }[];
-  revenues: { revenueDate: Date; financeSourceId: string; amount: number }[];
+  revenues: { saleDate: Date; financeSourceId: string; cashReceived: number; bankTransferReceived: number }[];
   purchases: InvestmentFacet["period"];
-  equipment: InvestmentFacet["period"];
   expenses: ExpenseFacet["period"];
 };
 
@@ -32,7 +30,7 @@ export function cashFlowsByExpenseGroup(sources: SourceStats[]) {
     options[0].amount += source.amount;
     options.push({
       id: source.id,
-      name: source.id === "milk-shop" ? "Doanh thu bán sữa" : source.name,
+      name: source.name,
       amount: source.amount,
     });
   }
@@ -55,7 +53,7 @@ function emptyDay(date: string) {
 
 // Project each original document once. A payment changes cash on its payment date,
 // never the cost incurred on the invoice date.
-export function buildFinanceReport({ from, to, sources, sales, revenues, purchases, equipment, expenses }: FinancePeriod) {
+export function buildFinanceReport({ from, to, sources, revenues, purchases, expenses }: FinancePeriod) {
   const buckets = new Map(sources.map((source) => [source.id, {
     ...source, amount: 0, cashOut: 0, count: 0, days: new Map<string, number>(),
   }]));
@@ -96,15 +94,12 @@ export function buildFinanceReport({ from, to, sources, sales, revenues, purchas
     }
   }
 
-  for (const sale of sales) {
+  for (const sale of revenues) {
     const date = vietnamDateKey(sale.saleDate);
     if (!inPeriod(date)) continue;
     cashReceived += sale.cashReceived;
     bankTransferReceived += sale.bankTransferReceived;
-    record("milk-shop", "income", date, sale.cashReceived + sale.bankTransferReceived);
-  }
-  for (const receipt of revenues) {
-    record(receipt.financeSourceId, "income", vietnamDateKey(receipt.revenueDate), receipt.amount);
+    record(sale.financeSourceId, "income", date, sale.cashReceived + sale.bankTransferReceived);
   }
   for (const purchase of purchases) {
     const date = vietnamDateKey(purchase.purchaseDate);
@@ -112,17 +107,12 @@ export function buildFinanceReport({ from, to, sources, sales, revenues, purchas
     day(date).purchaseTotal += purchase.totalAmount;
     record("milk-purchases", "expense", date, purchase.totalAmount, date);
   }
-  for (const item of equipment) {
-    const date = vietnamDateKey(item.purchaseDate);
-    if (!inPeriod(date)) continue;
-    day(date).equipmentTotal += item.totalAmount;
-    record("facilities", "expense", date, item.totalAmount, date);
-  }
   for (const expense of expenses) {
     const date = vietnamDateKey(expense.expenseDate);
     const paid = isExpensePaid(expense) ? vietnamDateKey(expense.paidAt ?? expense.expenseDate) : undefined;
     const sourceId = expenseSourceId(expense);
     record(sourceId, "expense", date, expense.amount, paid);
+    if (inPeriod(date) && sourceId === "facilities" && expense.asset?.code) day(date).equipmentTotal += expense.amount;
     if (inPeriod(date) && sourceId === "operations") operatingExpenseTotal += expense.amount;
   }
 

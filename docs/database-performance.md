@@ -1,11 +1,14 @@
 # Hiệu năng truy vấn MongoDB
 
-## Chốt doanh thu đơn giản (22/10/2026)
+## Danh sách doanh thu
 
-- `/sales` chỉ tải `/api/sales?limit=50`, không lấy danh mục món, mẻ, giả định hay settings.
+`/api/sales?limit=50` nhận thêm `from`, `to` theo ngày Việt Nam và `financeSourceId` theo phân loại. MongoDB lọc theo ngày và loại trước khi dùng `$facet`. Một nhánh cộng tiền mặt, chuyển khoản và đếm mọi khoản khớp bộ lọc. Nhánh còn lại áp dụng cursor và lấy thêm một dòng để xác định trang kế tiếp. Chỉ mục `{ saleDate: -1, _id: -1 }` của `revenueentries` hỗ trợ sắp xếp khi nhiều khoản thu trùng ngày.
+
+## Lịch sử trước khi hợp nhất doanh thu (22/10/2026)
+
+- `/sales` chỉ tải `/api/sales?limit=50`, không lấy danh mục món, giả định hay settings.
 - `sales` chỉ lưu ngày, tiền mặt, chuyển khoản và `_id`; doanh thu báo cáo và vốn được cộng khi đọc. Đã bỏ script và thư viện tính doanh thu ước tính.
 - Lịch sử trả ba trường, đọc tối đa 51 dòng để xác định trang kế tiếp, dùng cursor theo ngày và unique index `saleDate_1`; không `skip`, không đếm cả bảng.
-- `bun run db:simplify-sales` kiểm tra dữ liệu; thêm `--apply` để sao lưu EJSON vào `backups/sales-simplify/`, đối soát số tiền, thay document trong transaction và bỏ index dư. Script dừng nếu thiếu khoản tiền, lệch tổng cũ hoặc trùng ngày; không tự suy đoán.
 - Bộ dữ liệu 85 ngày: BSON của danh sách giảm từ 178.237 xuống 7.486 byte (khoảng 95,8%); đây là kích thước document, không phải phần đĩa WiredTiger được thu hồi ngay.
 - Tổng tiền giữ nguyên: tiền mặt 164.852.000đ, chuyển khoản 106.974.000đ. Các kết quả benchmark cũ bên dưới là lịch sử trước thay đổi này.
 
@@ -23,7 +26,6 @@ lần cho tổng chi, nguồn tiền, vốn đầu tư và cảnh báo. Bản m�
 - MongoDB tổng hợp doanh thu lịch sử, ngày bán mới nhất và số ngày lệch tiền;
   backend không tải toàn bộ lịch sử để tính các giá trị này.
 - Truy vấn doanh thu trong kỳ chỉ lấy các field được dùng trong báo cáo.
-- Kiểm tra mẻ có giá vốn bằng `exists`, thay vì đếm toàn bộ mẻ phù hợp.
 
 Đo 7 cặp request trước/sau, cùng khoảng ngày 01/07–13/10/2026 và kết nối
 đã sẵn sàng:
@@ -53,9 +55,9 @@ Danh sách dùng chung nằm ở `lib/db-read-indexes.ts`:
 - Lịch sử nhập hàng theo purchaseDate + createdAt; tra phiếu theo
   ingredientId, itemCode và category.
 - Lịch sử bán hàng theo entryMode + saleDate + _id, hỗ trợ cursor và ngày trùng.
-- Danh sách sản phẩm, nguyên liệu, size, mẻ, chi phí và tài sản theo createdAt.
+- Danh sách sản phẩm, nguyên liệu, size, chi phí và tài sản theo createdAt.
 - Danh mục nguyên liệu theo isActive + category + name.
-- Mẻ theo cookedAt + createdAt; thu hồi vốn theo withdrawalDate + createdAt.
+- Thu hồi vốn theo withdrawalDate + createdAt.
 
 `explain("executionStats")` xác nhận 8 truy vấn trong profiler đều dùng
 IXSCAN và không có SORT. Lịch sử nhập hàng lấy 250 dòng chỉ đọc 250 documents,
@@ -101,17 +103,15 @@ trước/sau index. Database fixture tự được xóa sau test.
 
 Lần tối ưu ban đầu, API `/api/storefront-admin/orders` dùng `listOrders(..., { includeImages: false })`
 để loại ảnh ngay trong MongoDB projection. Kết quả vẫn giữ cấu trúc cũ với
-`imageUrl: ""`; các trường khác, cursor, bộ lọc, phân quyền và xử lý đơn hết hạn
+`imageUrl: ""`; các trường khác, cursor, bộ lọc và xử lý đơn hết hạn
 giữ nguyên. Mặc định `listOrders()` và API chi tiết vẫn trả ảnh snapshot.
 
 Trong lượt đo cùng kết nối, dữ liệu query giảm còn 10.542 byte (khoảng 99%);
 trung vị ba lần đọc giảm từ 130 xuống 48 ms. MongoDB thực thi khoảng 1 ms,
 chỉ đọc 7 documents. Đây là số đo query từ máy local, không phải thời gian HTTP
-của deployment có đăng nhập. Kết nối mới mất khoảng 962 ms trong lượt này.
+của deployment. Kết nối mới mất khoảng 962 ms trong lượt này.
 
-Response danh sách có `Server-Timing` với hai mục `auth` và `orders` để phân biệt
-chi phí session/phân quyền với truy vấn, xử lý hết hạn và tạo response. Chưa đo
-được HTTP có đăng nhập trên production; request không có session trả 401.
+Response danh sách có mục `orders` trong `Server-Timing` để đo truy vấn, xử lý hết hạn và tạo response.
 Header production hiện cho thấy function chạy ở `iad1`; cần đối chiếu region
 Atlas và đo lại sau deploy nếu thời gian server vẫn cao.
 
@@ -144,7 +144,7 @@ cần cho hoàn kho; xóa đơn đang xử lý hoàn kho trong cùng transaction
 response `{ orders, nextCursor }` còn 1.322 byte, giá trị trên bảng khớp
 hoàn toàn. Ba lượt query 45/45/44 ms so với 46/47/46 ms khi vẫn đọc giỏ hàng
 không ảnh; MongoDB thực thi 1 ms, đọc 7 documents/7 keys, không có SORT.
-Đây là số đo query, không phải HTTP có đăng nhập hay thời gian tải giao diện.
+Đây là số đo query, không phải HTTP hay thời gian tải giao diện.
 
 Đã thêm hai index `{ storeId: 1, _id: -1 }` và
 `{ storeId: 1, status: 1, _id: -1 }` vào manifest và Atlas để hỗ trợ
@@ -159,7 +159,7 @@ DB_PERFORMANCE_TEST_MONGODB_URI='mongodb://127.0.0.1:27030/' bun test lib/storef
 
 DOM test chạy React/Ant Design thật với HTTP giả: kiểm tra cột, tooltip,
 API chi tiết chỉ gọi khi bấm xem, đổi trạng thái, hủy bắt buộc lý do, xóa,
-quyền chỉ xem và không render ảnh món. MongoDB test dùng database fixture
+không render ảnh món. MongoDB test dùng database fixture
 riêng để kiểm tra projection, legacy payment, phân trang/bộ lọc/tenant,
 hết hạn và giữ nguyên danh mục món khi hủy/xóa đơn đồng thời.
 
@@ -181,7 +181,7 @@ Các nguyên nhân ở tầng ứng dụng:
   Các workspace v2 và storefront còn có loader riêng. Đã hợp nhất bằng SWR.
 - React.cache của branding chỉ dùng lại trong một render. Branding công khai
   được cache 60 giây trong Next Data Cache, có khóa organization; lỗi đọc DB
-  không được cache thành branding mặc định. API giao dịch và session không
+  không được cache thành branding mặc định. API giao dịch không
   dùng server cache chung.
 - Cursor danh sách/mua hàng dùng batch mặc định 101 bản ghi, nên vài trăm
   dòng vẫn phát sinh getMore qua mạng. Đã dùng batch 500 cho danh sách và
@@ -199,17 +199,12 @@ vào cache dùng chung.
 Mọi thao tác ghi qua apiFetch/requestV2 làm mới query đang mở, xóa dữ liệu
 query không còn mở, bao gồm các biến thể ngày/bộ lọc. Response đọc cũ không
 được ghi đè cache sau mutation. Đổi URL không hiển thị dữ liệu của URL trước.
-Lỗi 401/403 và vào màn hình đăng nhập xóa cache. Đăng nhập thành công hiện
-có full navigation, tạo phiên RAM mới. Quyền vẫn được kiểm tra trên server.
 Bản nhập chốt ngày v2 nằm riêng, không bị background refresh ghi đè.
 
 ### Số đo HTTP production local
 
 Chạy `next build` rồi `next start --port 3002`, MongoDB Atlas từ `.env.local`.
-Mỗi URL đo 4 lần, warm là trung vị 3 lần sau. Các flag auth legacy/v2 đang
-ở mặc định tắt trên máy này; bảng không đo chi phí đăng nhập và phân quyền
-trên deployment đã bật enforcement. Không thay flag hay bootstrap tài khoản
-để benchmark. Không ghi giao dịch thử vào Atlas.
+Mỗi URL đo 4 lần, warm là trung vị 3 lần sau. Không ghi giao dịch thử vào Atlas.
 
 Thời gian HTML chỉ là response tài liệu, **không phải** thời gian từ click
 đến có đủ dữ liệu, hydration, biểu đồ và ảnh. API là round-trip HTTP đầy đủ
@@ -222,17 +217,13 @@ không nhất thiết là cold start của một instance độc lập.
 | `/sales` | 8 | 4 |
 | `/ingredients` | 274 | 31 |
 | `/products` | 8 | 4 |
-| `/costing` | 7 | 4 |
-| `/batches` | 7 | 4 |
 | `/purchases` | 7 | 3 |
 | `/expenses` | 6 | 4 |
 | `/divestments` | 9 | 6 |
 | `/equipment` | 6 | 4 |
 | `/settings` | 7 | 3 |
 | `/inventory` | 6 | 4 |
-| `/preparation` | 6 | 3 |
 | `/reports` | 6 | 4 |
-| `/employees` | 6 | 4 |
 | `/storefront/orders` | 7 | 4 |
 | `/storefront/products` | 7 | 4 |
 | `/storefront/settings` | 7 | 5 |
@@ -241,7 +232,6 @@ không nhất thiết là cold start của một instance độc lập.
 | --- | ---: | ---: |
 | `/api/products?limit=500` | 1337 | 259 |
 | `/api/ingredients?limit=500` | 511 | 107 |
-| `/api/batches?limit=500` | 52 | 51 |
 | `/api/purchases?limit=500` | 158 | 111 |
 | `/api/settings` | 53 | 50 |
 | `/api/sales` | 202 | 115 |
@@ -266,7 +256,7 @@ cụ browser có overhead, không dùng nó làm chỉ số Web Vitals.
 
 - 279 test pass, 11 test MongoDB tích hợp bị skip vì chưa có DB fixture local.
 - 10 test cache kiểm tra gộp request, invalidation, response cũ đến muộn,
-  lỗi quyền, lỗi mạng và khóa prefetch theo ngày Việt Nam.
+  lỗi mạng và khóa prefetch theo ngày Việt Nam.
 - 8 kiểm tra với React DOM + Happy DOM: mount đầu, remount dùng cache, không
   fetch trùng khi remount, refresh nền giữ nội dung, đổi filter, prefetch,
   mutation và cache trang không còn mở. Render component kiểm thử từ cache
@@ -289,11 +279,10 @@ bun run test:api-navigation
 
 DOM test dùng Node để chạy Happy DOM (đã kiểm tra Node 25.2.1), tránh
 không tương thích Happy DOM mới với Bun 1.1.34. HTTP profiler có thể đổi
-base bằng biến APP_PROFILE_URL; luôn kiểm tra status, không coi redirect
-đăng nhập là một page có dữ liệu.
+base bằng biến APP_PROFILE_URL; luôn kiểm tra status, không coi redirect là một page có dữ liệu.
 
 Code chưa được deploy trong lần kiểm tra này. Để chốt mục tiêu latency trên
-production cần đo domain thật, với session thật, thiết bị/mạng đích và cả
+production cần đo domain thật, với thiết bị/mạng đích và cả
 cold/warm instances; kiểm tra region compute gần Atlas. Chưa có bằng chứng
 cho phép hứa mọi page/lần tải đầu dưới 100 ms.
 

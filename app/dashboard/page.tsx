@@ -29,7 +29,6 @@ import { useApiQuery } from "@/hooks/use-api-data";
 
 const { RangePicker } = DatePicker;
 type DashboardReport = FinanceReport & {
-  includePersonal: boolean;
   kpis: { businessCashBalance: number; investmentTotal: number };
 };
 
@@ -115,7 +114,7 @@ export default function DashboardPage() {
   return (
     <div className={`page-wrap ${styles.dashboard}`}>
       <PageHeader title="Tổng quan"
-        description={data && (data.includePersonal ? "Bao gồm cả giao dịch cá nhân." : "Chỉ bao gồm giao dịch của tiệm.")}
+        description="Bao gồm cả giao dịch cá nhân."
         actions={<DateFilter range={range} onChange={setRange} />}
       />
       {loading ? <RouteSkeleton /> : !data ? (
@@ -138,10 +137,10 @@ function DashboardContent({ range, data }: { range: DateRange; data: DashboardRe
   const periodDays = Math.max(1, dayjs(range[1]).diff(dayjs(range[0]), "day") + 1);
   const kpis: (Metric & { tone: string; values: number[]; caption: string })[] = [
     {
-      label: "Tổng doanh thu", value: data.kpis.revenue, icon: <OutlineIcon name="income" />,
+      label: "Tổng thu nhập", value: data.kpis.revenue, icon: <OutlineIcon name="income" />,
       tone: "income", values: daily.map((row) => row.revenue), caption: formatNumber(count("income")) + " khoản thu",
-      description: "Tất cả các nguồn thu trong kỳ bạn có quyền xem.",
-      formula: "Doanh thu tiệm sữa + Các nguồn thu khác",
+      description: "Tất cả các nguồn thu trong kỳ.",
+      formula: "Tiền mặt + Chuyển khoản của các khoản thu trong kỳ",
       note: "Bình quân mỗi ngày " + formatVnd(data.kpis.revenue / periodDays),
     },
     {
@@ -154,9 +153,9 @@ function DashboardContent({ range, data }: { range: DateRange; data: DashboardRe
     {
       label: "Chênh lệch thu chi", value: data.kpis.balance, icon: <OutlineIcon name="finance" />,
       tone: balance < 0 ? "loss" : "balance", values: daily.map((row) => row.revenue - row.expenseTotal),
-      caption: revenue > 0 ? formatNumber(Math.round(balance * 1000 / revenue) / 10) + "% doanh thu" : "Trong kỳ",
+      caption: revenue > 0 ? formatNumber(Math.round(balance * 1000 / revenue) / 10) + "% thu nhập" : "Trong kỳ",
       description: "Chênh lệch trong kỳ sau khi tính toàn bộ chi phí phát sinh.",
-      formula: "Tổng doanh thu − Tổng chi phí",
+      formula: "Tổng thu nhập − Tổng chi phí",
     },
   ];
   const cashMetrics: Metric[] = [
@@ -173,16 +172,16 @@ function DashboardContent({ range, data }: { range: DateRange; data: DashboardRe
     {
       label: "Dòng tiền thuần", value: data.kpis.netCashFlow, icon: <WalletOutlined />,
       description: "Chênh lệch giữa tiền đã nhận và tiền đã trả trong kỳ.",
-      formula: "Tổng doanh thu − Đã chi trong kỳ",
+      formula: "Tổng thu nhập − Đã chi trong kỳ",
     },
     {
-      label: "Doanh thu bình quân/ngày", value: data.kpis.revenue / periodDays, icon: <CalendarOutlined />,
-      description: "Tính cả ngày không có doanh thu.",
-      formula: "Tổng doanh thu ÷ " + formatNumber(periodDays) + " ngày",
+      label: "Thu nhập bình quân/ngày", value: data.kpis.revenue / periodDays, icon: <CalendarOutlined />,
+      description: "Tính cả ngày không có thu nhập.",
+      formula: "Tổng thu nhập ÷ " + formatNumber(periodDays) + " ngày",
     },
     {
       label: "Tiền bán sữa còn lại lũy kế", value: data.kpis.businessCashBalance, icon: <WalletOutlined />,
-      description: "Chỉ tính nguồn tiền từ các bản chốt doanh thu tiệm sữa.",
+      description: "Chỉ tính các khoản thu thuộc loại Bán sữa.",
       formula: "Tiền bán sữa − Các khoản đã trả từ tiền bán hàng",
     },
     {
@@ -204,7 +203,7 @@ function DashboardContent({ range, data }: { range: DateRange; data: DashboardRe
           </article>
         ))}
       </section>
-      <CashFlowSummary daily={daily} report={data} includePersonal={data.includePersonal} />
+      <CashFlowSummary daily={daily} report={data} />
       <section className={styles.cashMetrics} aria-labelledby="capital-title">
         <h2 id="capital-title">Dòng tiền và vốn</h2>
         <div>

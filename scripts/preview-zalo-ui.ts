@@ -9,14 +9,13 @@ await writeFile(entry, `
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, ConfigProvider } from 'antd';
-import { CurrentAccessProvider } from '../../../components/v2/access-context';
 import { ChatInbox } from '../../../components/zalo/chat-inbox';
 import { BotSettingsPanel } from '../../../components/zalo/bot-settings';
 import { installZaloTestFetch } from '../../../scripts/zalo-test-fixtures';
 const fixture = installZaloTestFetch();
 window.fetch = fixture.fetcher;
 const settings = location.pathname.endsWith('/settings');
-createRoot(document.getElementById('root')!).render(<ConfigProvider theme={{ token: { colorPrimary: '#0862c0', borderRadius: 8, fontFamily: 'system-ui, sans-serif' } }}><App><CurrentAccessProvider><div className='zalo-workspace'><header className='zalo-page-heading'><div><span className='zalo-eyebrow'>KẾT NỐI KHÁCH HÀNG</span><h1>Zalo Bot</h1><p>Mọi cuộc trò chuyện, ở cùng một nơi.</p></div><span className='zalo-channel'><span/> Bot Cái Tiệm Sữa</span></header><nav className='zalo-tabs'><a className={!settings ? 'is-active' : ''} href='/zalo'>Hội thoại</a><a className={settings ? 'is-active' : ''} href='/zalo/settings'>Trả lời tự động</a></nav>{settings ? <BotSettingsPanel/> : <ChatInbox/>}</div></CurrentAccessProvider></App></ConfigProvider>);
+createRoot(document.getElementById('root')!).render(<ConfigProvider theme={{ token: { colorPrimary: '#0862c0', borderRadius: 8, fontFamily: 'system-ui, sans-serif' } }}><App><div className='zalo-workspace'><header className='zalo-page-heading'><div><span className='zalo-eyebrow'>KẾT NỐI KHÁCH HÀNG</span><h1>Zalo Bot</h1><p>Mọi cuộc trò chuyện, ở cùng một nơi.</p></div><span className='zalo-channel'><span/> Bot Cái Tiệm Sữa</span></header><nav className='zalo-tabs'><a className={!settings ? 'is-active' : ''} href='/zalo'>Hội thoại</a><a className={settings ? 'is-active' : ''} href='/zalo/settings'>Trả lời tự động</a></nav>{settings ? <BotSettingsPanel/> : <ChatInbox/>}</div></App></ConfigProvider>);
 `);
 const build = await Bun.build({ entrypoints: [entry], target: "browser", env: "disable", define: { "process.env.NODE_ENV": '"development"' } });
 if (!build.success) throw new Error("Không build được bản xem thử.");

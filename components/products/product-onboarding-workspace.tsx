@@ -46,11 +46,6 @@ import {
   DEFAULT_STERILIZATION_COST_PER_LITER,
 } from "@/lib/calculations/product-onboarding";
 import { calculateWeightedProductProfitEstimate } from "@/lib/calculations/product-profit-estimate";
-import {
-  calculatePreparationUsageCost,
-  normalizedPreparationCostSource,
-  type PreparationBatchType,
-} from "@/lib/calculations/preparation-batch";
 import type { ToppingRankingReport } from "@/lib/calculations/topping-ranking";
 import { compatibleUnitOptions } from "@/lib/calculations/units";
 import {
@@ -83,25 +78,6 @@ type IngredientOption = {
   isActive?: boolean;
 };
 
-type PreparationBatch = {
-  id?: string;
-  _id?: string;
-  code: string;
-  name: string;
-  batchType?: PreparationBatchType;
-  outputQuantity?: number;
-  outputUnit?: string;
-  outputBaseQuantity?: number;
-  outputBaseUnit?: string;
-  costPerBaseUnit?: number;
-  actualLiters?: number;
-  costPerMl?: number;
-  ingredients?: Array<{
-    ingredientId?: string;
-    ingredientName?: string;
-  }>;
-};
-
 type PackagingSnapshot = {
   ingredientId?: string;
   ingredientCode?: string;
@@ -113,13 +89,9 @@ type PackagingSnapshot = {
 };
 
 type ProductIngredientSnapshot = {
-  source: "batch" | "ingredient";
-  batchId?: string;
   ingredientId?: string;
-  batchCode?: string;
   ingredientCode?: string;
   itemName?: string;
-  batchName?: string;
   quantity: number;
   unit: string;
   costUnit?: string;
@@ -136,12 +108,9 @@ type ProductRecord = {
   productMode?: "legacy" | "recipe" | "composed";
   recipeCode?: string;
   recipeName?: string;
-  milkBatchId?: string;
-  milkBatchCode?: string;
-  milkBatchName?: string;
+  extraCost?: number;
   toppingName?: string;
   ingredientItems?: ProductIngredientSnapshot[];
-  toppingItems?: ProductIngredientSnapshot[];
   sizeName?: string;
   milkMl?: number;
   sellingPrice: number;
@@ -159,13 +128,12 @@ type ProductRecord = {
 type ProductOnboardingData = {
   products: ProductRecord[];
   groups: string[];
-  batches: PreparationBatch[];
   ingredients: IngredientOption[];
   toppingRanking: ToppingRankingReport;
 };
 
 type ProductIngredientLineForm = {
-  itemKey?: string;
+  ingredientId?: string;
   quantity?: number;
   unit?: string;
 };
@@ -190,23 +158,11 @@ type ProductForm = {
   name: string;
   groupName: string;
   sellingPrice: number;
+  milkMl?: number;
+  extraCost?: number;
   ingredientItems: ProductIngredientLineForm[];
   packagingItems: PackagingLineForm[];
   isActive: boolean;
-  note?: string;
-};
-
-type QuickPreparedIngredientForm = {
-  name: string;
-  outputQuantity: number;
-  outputUnit: "ml" | "lít" | "g" | "kg";
-  cookingHours: number;
-  ingredients: Array<{
-    ingredientId: string;
-    quantity: number;
-    unit: string;
-    note?: string;
-  }>;
   note?: string;
 };
 
@@ -220,8 +176,6 @@ type QuickRawIngredientForm = {
   supplier?: string;
   note?: string;
 };
-
-type IngredientCreatorMode = "raw" | "processed";
 
 function recordId(record: { id?: string; _id?: string }) {
   return record.id ?? String(record._id ?? "");
@@ -248,18 +202,17 @@ function productIngredientSummary(product: ProductRecord) {
   if (product.ingredientItems?.length) {
     return product.ingredientItems
       .flatMap((item) => {
-        const name = item.itemName || item.batchName;
+        const name = item.itemName;
         return name ? [name] : [];
       })
       .join(", ");
   }
-  return [product.milkBatchName, product.toppingName].filter(Boolean).join(", ");
+  return product.toppingName ?? "";
 }
 
 const fallbackData: ProductOnboardingData = {
   products: workbookProducts as ProductRecord[],
   groups: [DEFAULT_PRODUCT_GROUP],
-  batches: [],
   ingredients: workbookIngredients as IngredientOption[],
   toppingRanking: {
     asOfDate: "",
@@ -371,7 +324,6 @@ function ProductCatalogCard({
 export function ProductOnboardingWorkspace() {
   const { message } = App.useApp();
   const [form] = Form.useForm<ProductForm>();
-  const [preparedIngredientForm] = Form.useForm<QuickPreparedIngredientForm>();
   const [rawIngredientForm] = Form.useForm<QuickRawIngredientForm>();
   const [query, setQuery] = useState("");
   const [groupFilter, setGroupFilter] = useState<string>();
@@ -382,23 +334,16 @@ export function ProductOnboardingWorkspace() {
     useState<ProductRecord | null>(null);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [preparedIngredientCreatorOpen, setPreparedIngredientCreatorOpen] =
+  const [ingredientCreatorOpen, setIngredientCreatorOpen] =
     useState(false);
-  const [ingredientCreatorMode, setIngredientCreatorMode] =
-    useState<IngredientCreatorMode | null>(null);
   const [openIngredientSelectIndex, setOpenIngredientSelectIndex] = useState<
     number | null
   >(null);
-  const [savingPreparedIngredient, setSavingPreparedIngredient] = useState(false);
-  const preparedIngredientTargetIndexRef = useRef<number | null>(null);
+  const [savingIngredient, setSavingIngredient] = useState(false);
+  const ingredientTargetIndexRef = useRef<number | null>(null);
   const { data, loading, usingFallback, setData } =
     useApiData<ProductOnboardingData>("/api/product-onboarding", fallbackData);
   const values = Form.useWatch([], form);
-  const preparedIngredientCreatorValues = Form.useWatch(
-    [],
-    preparedIngredientForm,
-  );
-
   const ingredientsById = useMemo(
     () =>
       new Map(
@@ -406,23 +351,11 @@ export function ProductOnboardingWorkspace() {
       ),
     [data.ingredients],
   );
-  const batchesById = useMemo(
-    () => new Map(data.batches.map((batch) => [recordId(batch), batch])),
-    [data.batches],
-  );
   const rawIngredientOptions = useMemo(
     () =>
       data.ingredients.filter(
         (ingredient) =>
-          ["Nguyên liệu", "Topping"].includes(ingredient.category ?? "") &&
-          ingredient.isActive,
-      ),
-    [data.ingredients],
-  );
-  const preparationIngredients = useMemo(
-    () =>
-      data.ingredients.filter(
-        (ingredient) => ingredient.category !== "Bao bì" && ingredient.isActive,
+          ingredient.category !== "Bao bì" && ingredient.isActive,
       ),
     [data.ingredients],
   );
@@ -454,25 +387,19 @@ export function ProductOnboardingWorkspace() {
     let costError = "";
     try {
       for (const line of values?.ingredientItems ?? []) {
-        const [source, id] = String(line.itemKey ?? "").split(":");
+        const id = line.ingredientId;
         if (!id || !line.unit) continue;
         const quantity = Number(line.quantity ?? 0);
-        if (source === "batch") {
-          const batch = batchesById.get(id);
-          if (!batch) continue;
-          const amount = calculatePreparationUsageCost(batch, quantity, line.unit);
-          if (batch.batchType === "milk_base" || !batch.batchType) milkCost += amount;
-          else toppingCost += amount;
-          continue;
-        }
         const ingredient = ingredientsById.get(id);
         if (!ingredient?.costUnit) continue;
-        toppingCost += calculateIngredientCostWithUnits({
+        const amount = calculateIngredientCostWithUnits({
           quantity,
           quantityUnit: line.unit,
           unitCost: Number(ingredient.averageUnitCost ?? 0),
           costUnit: ingredient.costUnit,
         });
+        if (ingredient.category === "Topping") toppingCost += amount;
+        else milkCost += amount;
       }
     } catch (error) {
       costError = error instanceof Error ? error.message : "Không thể tính giá vốn";
@@ -515,9 +442,10 @@ export function ProductOnboardingWorkspace() {
         toppingCost,
         packagingCost,
         ...productCostRates,
+        extraCost: values?.extraCost,
       }),
     };
-  }, [batchesById, ingredientsById, values]);
+  }, [ingredientsById, values]);
 
   const normalizedQuery = query.trim().toLocaleLowerCase("vi");
   const visibleProducts = useMemo(
@@ -534,11 +462,10 @@ export function ProductOnboardingWorkspace() {
               product.code,
               product.name,
               normalizeProductGroupName(product.groupName),
-              product.milkBatchName,
               product.toppingName,
               product.sizeName,
               ...(product.ingredientItems ?? []).map(
-                (item) => item.itemName || item.batchName,
+                (item) => item.itemName,
               ),
             ].some((value) =>
               String(value ?? "")
@@ -574,23 +501,6 @@ export function ProductOnboardingWorkspace() {
       calculateWeightedProductProfitEstimate({
         products: data.products.map((product) => ({
           ...product,
-          ingredientItems: (product.ingredientItems ?? []).flatMap((item) => {
-            if (item.source !== "batch" || !item.batchId) return [item];
-            const batch = batchesById.get(String(item.batchId));
-            return [
-              item,
-              ...(batch?.ingredients ?? []).map((batchIngredient) => {
-                const ingredient = ingredientsById.get(
-                  String(batchIngredient.ingredientId ?? ""),
-                );
-                return {
-                  ingredientCode: ingredient?.code,
-                  itemName:
-                    batchIngredient.ingredientName || ingredient?.name || "",
-                };
-              }),
-            ];
-          }),
           fullCost:
             Number(product.fullCost ?? 0) +
             (includeSterilizationCost ? sterilizationCost(product) : 0),
@@ -598,11 +508,9 @@ export function ProductOnboardingWorkspace() {
         toppingRanking: data.toppingRanking.ranking,
       }),
     [
-      batchesById,
       data.products,
       data.toppingRanking.ranking,
       includeSterilizationCost,
-      ingredientsById,
     ],
   );
 
@@ -613,44 +521,19 @@ export function ProductOnboardingWorkspace() {
     const isDuplicate = mode === "duplicate";
     setEditing(isDuplicate ? null : product ?? null);
     setDuplicatingFrom(isDuplicate ? product ?? null : null);
-    const savedIngredientItems = product?.ingredientItems?.length
-      ? product.ingredientItems.map((item) => ({
-          itemKey:
-            item.source === "ingredient"
-              ? `ingredient:${String(item.ingredientId ?? "")}`
-              : `batch:${String(item.batchId ?? "")}`,
-          quantity: item.quantity,
-          unit: item.unit,
-        }))
-      : [
-          ...(product?.milkBatchId
-            ? [
-                {
-                  itemKey: `batch:${String(product.milkBatchId)}`,
-                  quantity: Number(product.milkMl ?? 0),
-                  unit: "ml",
-                },
-              ]
-            : []),
-          ...(product?.toppingItems ?? []).flatMap((item) => {
-            const id = item.source === "ingredient" ? item.ingredientId : item.batchId;
-            return id
-              ? [
-                  {
-                    itemKey: `${item.source || "batch"}:${String(id)}`,
-                    quantity: item.quantity,
-                    unit: item.unit || "g",
-                  },
-                ]
-              : [];
-          }),
-        ];
+    const savedIngredientItems = (product?.ingredientItems ?? []).map((item) => ({
+      ingredientId: item.ingredientId,
+      quantity: item.quantity,
+      unit: item.unit,
+    }));
     form.setFieldsValue(
       product
         ? {
             name: product.name,
             groupName: normalizeProductGroupName(product.groupName),
             sellingPrice: product.sellingPrice,
+            milkMl: product.milkMl ?? 0,
+            extraCost: product.extraCost ?? 0,
             ingredientItems: savedIngredientItems.length
               ? savedIngredientItems
               : [{ quantity: 1, unit: "g" }],
@@ -673,6 +556,8 @@ export function ProductOnboardingWorkspace() {
           }
         : {
             groupName: DEFAULT_PRODUCT_GROUP,
+            milkMl: 0,
+            extraCost: 0,
             ingredientItems: [{ quantity: 1, unit: "g" }],
             packagingItems: [
               { source: "existing", quantity: 1, openingPackageCount: 1 },
@@ -716,49 +601,32 @@ export function ProductOnboardingWorkspace() {
       packageQuantity: 1,
       packageCount: 1,
     });
-    preparedIngredientForm.resetFields();
-    preparedIngredientForm.setFieldsValue({
-      name: "",
-      outputQuantity: 100,
-      outputUnit: "g",
-      cookingHours: 0,
-      ingredients: [
-        {
-          quantity: 100,
-          unit: "g",
-        },
-      ],
-      note: "Tạo nhanh khi thêm sản phẩm",
-    });
-    setIngredientCreatorMode(null);
-    preparedIngredientTargetIndexRef.current = targetIndex;
-    setPreparedIngredientCreatorOpen(true);
+    ingredientTargetIndexRef.current = targetIndex;
+    setIngredientCreatorOpen(true);
   }
 
   function closeIngredientCreator() {
-    setPreparedIngredientCreatorOpen(false);
-    setIngredientCreatorMode(null);
-    preparedIngredientTargetIndexRef.current = null;
+    setIngredientCreatorOpen(false);
+    ingredientTargetIndexRef.current = null;
     rawIngredientForm.resetFields();
-    preparedIngredientForm.resetFields();
   }
 
   function selectCreatedIngredient(
-    itemKey: string,
+    ingredientId: string,
     quantity: number,
     unit: string,
   ) {
-    const targetIndex = preparedIngredientTargetIndexRef.current;
+    const targetIndex = ingredientTargetIndexRef.current;
     if (targetIndex === null) return;
     const currentItems = (form.getFieldValue("ingredientItems") ??
       []) as ProductIngredientLineForm[];
     const nextItems = [...currentItems];
-    nextItems[targetIndex] = { itemKey, quantity, unit };
+    nextItems[targetIndex] = { ingredientId, quantity, unit };
     form.setFieldValue("ingredientItems", nextItems);
   }
 
   async function saveRawIngredient(rawValues: QuickRawIngredientForm) {
-    setSavingPreparedIngredient(true);
+    setSavingIngredient(true);
     try {
       const response = await apiFetch("/api/purchases", {
         method: "POST",
@@ -800,7 +668,7 @@ export function ProductOnboardingWorkspace() {
         (ingredient) => recordId(ingredient) === ingredientId,
       );
       selectCreatedIngredient(
-        `ingredient:${ingredientId}`,
+        ingredientId,
         1,
         preferredInputUnit(createdIngredient?.costUnit || rawValues.costUnit),
       );
@@ -811,70 +679,7 @@ export function ProductOnboardingWorkspace() {
         error instanceof Error ? error.message : "Không thể tạo nguyên liệu",
       );
     } finally {
-      setSavingPreparedIngredient(false);
-    }
-  }
-
-  async function savePreparedIngredient(
-    preparedValues: QuickPreparedIngredientForm,
-  ) {
-    setSavingPreparedIngredient(true);
-    try {
-      const batchType: PreparationBatchType = ["ml", "lít"].includes(
-        preparedValues.outputUnit,
-      )
-        ? "milk_base"
-        : "topping";
-      const response = await apiFetch("/api/batches", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...preparedValues,
-          batchType,
-        }),
-      });
-      if (!response.ok) {
-        const errorBody = (await response.json().catch(() => null)) as {
-          message?: string;
-        } | null;
-        throw new Error(
-          errorBody?.message ||
-            `Không thể tạo nguyên liệu đã nấu (${response.status})`,
-        );
-      }
-      const body = (await response.json()) as {
-        success?: boolean;
-        message?: string;
-        data?: PreparationBatch;
-      };
-      if (!body.success || !body.data) {
-        throw new Error(body.message || "Không thể tạo nguyên liệu đã nấu");
-      }
-
-      const createdBatch = body.data;
-      const createdBatchId = recordId(createdBatch);
-      setData((current) => ({
-        ...current,
-        batches: [createdBatch, ...current.batches],
-      }));
-
-      const usageUnit = batchType === "milk_base" ? "ml" : "g";
-      selectCreatedIngredient(
-        `batch:${createdBatchId}`,
-        batchType === "milk_base" ? 350 : 10,
-        usageUnit,
-      );
-
-      message.success(`Đã tạo và chọn nguyên liệu “${createdBatch.name}”`);
-      closeIngredientCreator();
-    } catch (error) {
-      message.error(
-        error instanceof Error
-          ? error.message
-          : "Không thể tạo nguyên liệu đã nấu",
-      );
-    } finally {
-      setSavingPreparedIngredient(false);
+      setSavingIngredient(false);
     }
   }
 
@@ -895,8 +700,8 @@ export function ProductOnboardingWorkspace() {
             name: product.name,
             groupName: normalizeProductGroupName(product.groupName),
             productMode: product.productMode,
-            recipeCode: product.milkBatchCode ?? product.recipeCode,
-            recipeName: product.milkBatchName ?? product.recipeName,
+            recipeCode: product.recipeCode,
+            recipeName: product.recipeName,
             milkMl: Number(product.milkMl ?? 0),
             sellingPrice: Number(product.sellingPrice ?? 0),
             fullCost: Number(product.fullCost ?? 0),
@@ -974,17 +779,9 @@ export function ProductOnboardingWorkspace() {
             name: formValues.name,
             groupName: formValues.groupName,
             sellingPrice: formValues.sellingPrice,
-            ingredientItems: (formValues.ingredientItems ?? []).map((item) => {
-              const [source, id] = String(item.itemKey ?? "").split(":");
-              return {
-                source,
-                ...(source === "batch"
-                  ? { batchId: id }
-                  : { ingredientId: id }),
-                quantity: item.quantity,
-                unit: item.unit,
-              };
-            }),
+            milkMl: formValues.milkMl ?? 0,
+            extraCost: formValues.extraCost ?? 0,
+            ingredientItems: formValues.ingredientItems,
             packagingItems,
             isActive: formValues.isActive,
             note: formValues.note ?? "",
@@ -1049,7 +846,7 @@ export function ProductOnboardingWorkspace() {
     <div className="page-wrap product-onboarding-page">
       <PageHeader
         title="Sản phẩm"
-        description="Khi thêm sản phẩm, chỉ cần chọn nguyên liệu & topping và bao bì. Nguyên liệu mới có thể được nấu ngay trong biểu mẫu."
+        description="Chọn nguyên liệu, topping và bao bì để tính giá vốn từng sản phẩm."
       />
       {usingFallback ? (
         <Alert
@@ -1080,7 +877,7 @@ export function ProductOnboardingWorkspace() {
           </div>
           <Space size={8}>
             <Tag color="cyan">Theo lượng topping nhập</Tag>
-            <Tooltip title="Mỗi topping được gán trọng số theo tổng kg đã nhập, kể cả khi nguyên liệu đi qua mẻ chuẩn bị. Nếu một topping có nhiều size, trọng số được chia đều cho các size rồi mới tính tổng cost / tổng giá bán.">
+            <Tooltip title="Mỗi topping được gán trọng số theo tổng kg đã nhập. Nếu một topping có nhiều size, trọng số được chia đều cho các size rồi mới tính tổng cost / tổng giá bán.">
               <InfoCircleOutlined aria-label="Giải thích cách tính trung bình" />
             </Tooltip>
           </Space>
@@ -1329,6 +1126,12 @@ export function ProductOnboardingWorkspace() {
               <Form.Item name="isActive" label="Đang bán" valuePropName="checked">
                 <Switch />
               </Form.Item>
+              <Form.Item name="milkMl" label="Sữa tiệt trùng (ml)" tooltip="Dùng khi ước tính thêm chi phí tiệt trùng.">
+                <InputNumber min={0} style={{ width: "100%" }} />
+              </Form.Item>
+              <Form.Item name="extraCost" label="Chi phí khác (₫/phần)" tooltip="Ví dụ như tiền điện, nước cho mỗi phần.">
+                <InputNumber min={0} formatter={formatVndInput} parser={parseVndInput} style={{ width: "100%" }} />
+              </Form.Item>
             </div>
           </section>
 
@@ -1338,7 +1141,7 @@ export function ProductOnboardingWorkspace() {
               <div>
                 <Text strong>Nguyên liệu &amp; topping</Text>
                 <Text type="secondary">
-                  Nguyên liệu thô, topping khô và nguyên liệu chế biến nằm chung một danh sách.
+                  Nhập lượng dùng cho một phần sản phẩm.
                 </Text>
               </div>
             </div>
@@ -1358,20 +1161,12 @@ export function ProductOnboardingWorkspace() {
                 <Space orientation="vertical" size={10} style={{ width: "100%" }}>
                   {fields.map((field) => {
                     const line = values?.ingredientItems?.[field.name];
-                    const [source, selectedId] = String(line?.itemKey ?? "").split(":");
-                    const selectedBatch =
-                      source === "batch" ? batchesById.get(selectedId) : undefined;
-                    const selectedIngredient =
-                      source === "ingredient"
-                        ? ingredientsById.get(selectedId)
-                        : undefined;
-                    const sourceUnit = selectedBatch
-                      ? normalizedPreparationCostSource(selectedBatch).outputBaseUnit
-                      : selectedIngredient?.costUnit || "g";
+                    const selectedIngredient = ingredientsById.get(line?.ingredientId ?? "");
+                    const sourceUnit = selectedIngredient?.costUnit || "g";
                     return (
                     <div className="product-recipe-row" key={field.key}>
                       <Form.Item
-                        name={[field.name, "itemKey"]}
+                        name={[field.name, "ingredientId"]}
                         rules={[{ required: true, message: "Chọn nguyên liệu" }]}
                       >
                         <Select
@@ -1382,26 +1177,10 @@ export function ProductOnboardingWorkspace() {
                           }
                           optionFilterProp="label"
                           placeholder="Chọn nguyên liệu hoặc topping"
-                          options={[
-                            {
-                              label: "Nguyên liệu chế biến",
-                              options: data.batches.map((batch) => {
-                                const normalized =
-                                  normalizedPreparationCostSource(batch);
-                                return {
-                                  value: `batch:${recordId(batch)}`,
-                                  label: `${batch.name} · ${batch.code} · ${formatVnd(normalized.costPerBaseUnit)}/${normalized.outputBaseUnit}`,
-                                };
-                              }),
-                            },
-                            {
-                              label: "Nguyên liệu thô & topping khô",
-                              options: rawIngredientOptions.map((ingredient) => ({
-                                value: `ingredient:${recordId(ingredient)}`,
-                                label: `${ingredient.name} · ${ingredient.code} · ${formatVnd(Number(ingredient.averageUnitCost ?? 0))}/${ingredient.costUnit || "đơn vị"}`,
-                              })),
-                            },
-                          ]}
+                          options={rawIngredientOptions.map((ingredient) => ({
+                            value: recordId(ingredient),
+                            label: `${ingredient.name} · ${ingredient.code} · ${formatVnd(Number(ingredient.averageUnitCost ?? 0))}/${ingredient.costUnit || "đơn vị"}`,
+                          }))}
                           popupRender={(menu) => (
                             <>
                               {menu}
@@ -1424,13 +1203,7 @@ export function ProductOnboardingWorkspace() {
                             </>
                           )}
                           onChange={(selectedValue: string) => {
-                            const [selectedSource, id] = selectedValue.split(":");
-                            const unit =
-                              selectedSource === "batch"
-                                ? normalizedPreparationCostSource(
-                                    batchesById.get(id) ?? {},
-                                  ).outputBaseUnit
-                                : ingredientsById.get(id)?.costUnit || "g";
+                            const unit = ingredientsById.get(selectedValue)?.costUnit || "g";
                             form.setFieldValue(
                               ["ingredientItems", field.name, "unit"],
                               preferredInputUnit(unit),
@@ -1752,7 +1525,7 @@ export function ProductOnboardingWorkspace() {
               <Descriptions.Item label="Bao bì">
                 {formatVnd(preview.packagingCost)}
               </Descriptions.Item>
-              <Descriptions.Item label="Chi phí biến đổi">
+              <Descriptions.Item label="Chi phí khác">
                 {formatVnd(preview.overheadCost)}
               </Descriptions.Item>
               <Descriptions.Item label="Phân bổ cố định">
@@ -1784,100 +1557,29 @@ export function ProductOnboardingWorkspace() {
       </Drawer>
 
       <Modal
-        open={preparedIngredientCreatorOpen}
+        open={ingredientCreatorOpen}
         title="Thêm nguyên liệu"
         className="ingredient-creator-modal"
         width={880}
         zIndex={1200}
-        okText={
-          ingredientCreatorMode === "raw"
-            ? "Nhập hàng và chọn"
-            : "Lưu và chọn nguyên liệu"
-        }
+        okText="Nhập hàng và chọn"
         cancelText="Hủy"
-        confirmLoading={savingPreparedIngredient}
-        okButtonProps={{ disabled: ingredientCreatorMode === null }}
+        confirmLoading={savingIngredient}
         onCancel={closeIngredientCreator}
-        onOk={() => {
-          if (ingredientCreatorMode === "raw") rawIngredientForm.submit();
-          if (ingredientCreatorMode === "processed") {
-            preparedIngredientForm.submit();
-          }
-        }}
+        onOk={() => rawIngredientForm.submit()}
         forceRender
       >
-        <div
-          className="ingredient-creator-choices"
-          role="radiogroup"
-          aria-label="Chọn loại nguyên liệu cần thêm"
-        >
-          <Card
-            hoverable
-            role="radio"
-            aria-checked={ingredientCreatorMode === "raw"}
-            tabIndex={0}
-            className={`ingredient-creator-choice ${
-              ingredientCreatorMode === "raw" ? "is-selected" : ""
-            }`}
-            onClick={() => setIngredientCreatorMode("raw")}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                setIngredientCreatorMode("raw");
-              }
-            }}
-          >
-            <Text strong>Nguyên liệu thô</Text>
-            <Text type="secondary">
-              Tạo hàng hóa mới và ghi nhận lần nhập kho đầu tiên.
-            </Text>
-          </Card>
-          <Card
-            hoverable
-            role="radio"
-            aria-checked={ingredientCreatorMode === "processed"}
-            tabIndex={0}
-            className={`ingredient-creator-choice ${
-              ingredientCreatorMode === "processed" ? "is-selected" : ""
-            }`}
-            onClick={() => setIngredientCreatorMode("processed")}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" || event.key === " ") {
-                event.preventDefault();
-                setIngredientCreatorMode("processed");
-              }
-            }}
-          >
-            <Text strong>Nguyên liệu chế biến</Text>
-            <Text type="secondary">
-              Gom nguyên liệu thô thành một nguyên liệu sau chế biến.
-            </Text>
-          </Card>
-        </div>
-
-        {ingredientCreatorMode === null ? (
-          <Alert
-            type="info"
-            showIcon
-            title="Chọn một loại nguyên liệu để tiếp tục"
-            description="Form tương ứng sẽ hiện ngay bên dưới. Dữ liệu sản phẩm đang nhập vẫn được giữ nguyên."
-          />
-        ) : null}
-
         <Form<QuickRawIngredientForm>
           form={rawIngredientForm}
           layout="vertical"
           onFinish={saveRawIngredient}
           className="ingredient-creator-form"
-          style={{
-            display: ingredientCreatorMode === "raw" ? "grid" : "none",
-          }}
         >
           <Alert
             className="ingredient-creator-callout"
             type="info"
             showIcon
-            title="Nguyên liệu thô sẽ được nhập kho ngay"
+            title="Nguyên liệu sẽ được nhập kho ngay"
             description="Giá vốn được tính từ tổng tiền và quy cách của lần nhập đầu tiên."
           />
           <section className="ingredient-form-section">
@@ -1946,182 +1648,6 @@ export function ProductOnboardingWorkspace() {
             </div>
           </section>
         </Form>
-
-        <div
-          className="ingredient-creator-panel"
-          style={{
-            display:
-              ingredientCreatorMode === "processed" ? "grid" : "none",
-          }}
-        >
-          <Alert
-            className="ingredient-creator-callout"
-            type="info"
-            showIcon
-            title="Tạo nguyên liệu sau chế biến"
-            description="Chọn nguyên liệu thô cần gom, khai báo lượng dùng và sản lượng thu được. Lưu xong, nguyên liệu mới sẽ tự được chọn cho sản phẩm."
-          />
-          <Form<QuickPreparedIngredientForm>
-            form={preparedIngredientForm}
-            layout="vertical"
-            onFinish={savePreparedIngredient}
-            className="ingredient-creator-form"
-          >
-          <section className="ingredient-form-section">
-            <div className="ingredient-form-section-heading">
-              <div>
-                <Text strong>Thông tin thành phẩm</Text>
-                <Text type="secondary">
-                  Đặt tên, sản lượng thu được và thời gian chế biến.
-                </Text>
-              </div>
-            </div>
-            <div className="purchase-form-grid">
-              <Form.Item
-                name="name"
-                label="Tên nguyên liệu sau khi nấu"
-                rules={[{ required: true, message: "Nhập tên nguyên liệu" }]}
-              >
-                <Input placeholder="Ví dụ: Nền sữa tuyết, trân châu đường đen" />
-              </Form.Item>
-              <Form.Item label="Sản lượng sau khi nấu" required>
-                <Space.Compact block>
-                  <Form.Item
-                    name="outputQuantity"
-                    noStyle
-                    rules={[{ required: true, message: "Nhập sản lượng" }]}
-                  >
-                    <InputNumber min={0.001} style={{ width: "100%" }} />
-                  </Form.Item>
-                  <Form.Item
-                    name="outputUnit"
-                    noStyle
-                    rules={[{ required: true, message: "Chọn đơn vị" }]}
-                  >
-                    <Select
-                      style={{ width: 100 }}
-                      options={[
-                        { value: "ml", label: "ml" },
-                        { value: "lít", label: "lít" },
-                        { value: "g", label: "g" },
-                        { value: "kg", label: "kg" },
-                      ]}
-                    />
-                  </Form.Item>
-                </Space.Compact>
-              </Form.Item>
-              <Form.Item
-                name="cookingHours"
-                label="Thời gian sơ chế/nấu (giờ)"
-                rules={[{ required: true, message: "Nhập thời gian" }]}
-              >
-                <InputNumber min={0} style={{ width: "100%" }} />
-              </Form.Item>
-              <Form.Item name="note" label="Ghi chú">
-                <Input placeholder="Có thể để trống" />
-              </Form.Item>
-            </div>
-          </section>
-
-          <Form.List name="ingredients">
-            {(fields, { add, remove }) => (
-              <section className="ingredient-form-section">
-                <div className="ingredient-form-section-heading">
-                  <div>
-                    <Text strong>Công thức nguyên liệu thô</Text>
-                    <Text type="secondary">
-                      Chọn từng nguyên liệu và lượng thực tế dùng để chế biến.
-                    </Text>
-                  </div>
-                </div>
-                <Space
-                  className="ingredient-materials-list"
-                  orientation="vertical"
-                  size={12}
-                  style={{ width: "100%" }}
-                >
-                  {fields.map((field) => (
-                    <div className="inline-topping-ingredient-row" key={field.key}>
-                    <Form.Item
-                      name={[field.name, "ingredientId"]}
-                      rules={[{ required: true, message: "Chọn nguyên liệu" }]}
-                    >
-                      <Select
-                        showSearch
-                        optionFilterProp="label"
-                        placeholder="Ví dụ: Dâu sấy"
-                        options={preparationIngredients.map((ingredient) => ({
-                          value: recordId(ingredient),
-                          label: `${ingredient.name} · ${ingredient.code} · ${ingredient.costUnit || "chưa có đơn vị cost"}`,
-                        }))}
-                        onChange={(ingredientId: string) => {
-                          const ingredient = ingredientsById.get(ingredientId);
-                          preparedIngredientForm.setFieldValue(
-                            ["ingredients", field.name, "unit"],
-                            preferredInputUnit(ingredient?.costUnit),
-                          );
-                          if (
-                            field.name === 0 &&
-                            !String(
-                              preparedIngredientForm.getFieldValue("name") ?? "",
-                            ).trim()
-                          ) {
-                            preparedIngredientForm.setFieldValue(
-                              "name",
-                              ingredient?.name ?? "",
-                            );
-                          }
-                        }}
-                      />
-                    </Form.Item>
-                    <Form.Item
-                      name={[field.name, "quantity"]}
-                      rules={[{ required: true, message: "Nhập lượng dùng" }]}
-                    >
-                      <InputNumber
-                        min={0.0001}
-                        placeholder="Lượng dùng"
-                        style={{ width: "100%" }}
-                      />
-                    </Form.Item>
-                    <Form.Item
-                      name={[field.name, "unit"]}
-                      rules={[{ required: true, message: "Chọn đơn vị" }]}
-                    >
-                      <Select
-                        placeholder="Đơn vị"
-                        options={compatibleUnitOptions(
-                          ingredientsById.get(
-                            preparedIngredientCreatorValues?.ingredients?.[field.name]
-                              ?.ingredientId,
-                          )?.costUnit || "g",
-                        )}
-                      />
-                    </Form.Item>
-                    <Button
-                      type="text"
-                      danger
-                      disabled={fields.length === 1}
-                      icon={<MinusCircleOutlined />}
-                      aria-label="Xóa nguyên liệu thô"
-                      onClick={() => remove(field.name)}
-                    />
-                    </div>
-                  ))}
-                  <Button
-                    block
-                    type="dashed"
-                    icon={<PlusOutlined />}
-                    onClick={() => add({ quantity: 1, unit: "g" })}
-                  >
-                    Thêm nguyên liệu khác
-                  </Button>
-                </Space>
-              </section>
-            )}
-          </Form.List>
-          </Form>
-        </div>
       </Modal>
     </div>
   );

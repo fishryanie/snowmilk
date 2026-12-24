@@ -1,20 +1,18 @@
-import { headers } from "next/headers";
 import { apiSuccess } from "@/lib/api-response";
-import { requirePermission } from "@/lib/auth/dal";
 import { assertV2OperationsEnabled } from "@/lib/v2/feature-flag";
 import { createPurchaseReceiptSchema } from "@/lib/validators/v2/purchase-receipts";
-import { toV2Context } from "@/services/v2/context";
+import { getV2Context } from "@/services/v2/context";
 import {
   createPurchaseReceipt,
   listPurchaseReceipts,
 } from "@/services/v2/purchase-receipt.service";
 import { v2ErrorResponse } from "@/services/v2/route";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     assertV2OperationsEnabled();
-    const access = await requirePermission(await headers(), "purchases:read");
-    return apiSuccess(await listPurchaseReceipts(toV2Context(access)));
+    const context = await getV2Context(request);
+    return apiSuccess(await listPurchaseReceipts(context));
   } catch (error) {
     return v2ErrorResponse(error);
   }
@@ -23,13 +21,13 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     assertV2OperationsEnabled();
-    const [access, payload] = await Promise.all([
-      requirePermission(await headers(), "purchases:write"),
+    const [context, payload] = await Promise.all([
+      getV2Context(request),
       request.json(),
     ]);
     return apiSuccess(
       await createPurchaseReceipt(
-        toV2Context(access),
+        context,
         createPurchaseReceiptSchema.parse(payload),
       ),
       "Đã ghi số lượng nhập, thành tiền và đơn giá.",

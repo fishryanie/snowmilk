@@ -1,5 +1,6 @@
 import type { PipelineStage } from "mongoose";
 import { businessExpenseFilter, expenseLogFilter } from "@/lib/finance";
+import { assetFilter } from "@/lib/facility-expense";
 
 type DateRange = { $gte: Date; $lte: Date };
 
@@ -19,8 +20,10 @@ export type InvestmentFacet = {
 };
 
 export type ExpenseFacet = {
+  investments: Array<{ _id: unknown; amount: number; fundingSource?: string | null }>;
   period: Array<{
     expenseDate: Date;
+    asset?: { code?: string };
     paidAt?: Date;
     financeScope?: string;
     financeSourceId?: string;
@@ -87,23 +90,27 @@ export function investmentFacetPipeline(dateRange: DateRange): PipelineStage[] {
   }];
 }
 
-export function expenseFacetPipeline(dateRange: DateRange, includePersonal = false): PipelineStage[] {
-  return [{ $match: includePersonal ? expenseLogFilter : businessExpenseFilter }, {
+export function expenseFacetPipeline(dateRange: DateRange): PipelineStage[] {
+  return [{ $match: expenseLogFilter }, {
     $facet: {
       period: [
         { $match: { $or: [{ expenseDate: dateRange }, { paidAt: dateRange }] } },
         { $project: {
           _id: 0, expenseDate: 1, amount: 1, category: 1, paymentStatus: 1, accountingTreatment: 1,
-          paidAt: 1, financeScope: 1, financeSourceId: 1, sourceType: 1,
+          paidAt: 1, financeScope: 1, financeSourceId: 1, sourceType: 1, "asset.code": 1,
         } },
       ],
       summary: [{ $match: businessExpenseFilter }, ...financeSummary("$amount", true)],
+      investments: [
+        { $match: { ...assetFilter, fundingSource: { $in: ["owner_capital", null] } } },
+        { $project: { _id: 1, amount: 1, fundingSource: 1 } },
+      ],
     },
   }];
 }
 
 // Revenue is derived when read, never duplicated in daily closing documents.
-export const cumulativeSalesPipeline: PipelineStage[] = [{
+export const cumulativeSalesPipeline: PipelineStage[] = [{ $match: { financeSourceId: "milk-shop" } }, {
   $group: {
     _id: null,
     totalRevenue: { $sum: { $add: ["$cashReceived", "$bankTransferReceived"] } },

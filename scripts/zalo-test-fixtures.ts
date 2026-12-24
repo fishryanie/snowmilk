@@ -3,8 +3,6 @@ import { defaultBotSettings } from "../lib/zalo/automation";
 import type { ChatMessage, ConversationSummary } from "../lib/zalo/types";
 
 export function installZaloTestFetch() {
-  let writable = true;
-  let identity = "fixture";
   let loseNextReply = false;
   let settings = defaultBotSettings();
   const requests: Array<{ url: string; method: string; body: Record<string, unknown> | null }> = [];
@@ -30,11 +28,7 @@ export function installZaloTestFetch() {
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : null;
     requests.push({ url: raw, method, body });
     let data: unknown;
-    if (url.pathname === "/api/v2/auth/me") {
-      data = { userId: identity, userName: "Nhân viên thử", organizationId: identity === "outsider" ? "other-shop" : "fixture", role: writable ? "owner" : "viewer", permissions: writable ? ["sales:read", "sales:write", "settings:manage"] : ["sales:read"] };
-    } else if (identity === "outsider") {
-      return Response.json({ success: false, message: "Không có quyền xem hội thoại cửa hàng này." }, { status: 403 });
-    } else if (url.pathname === "/api/zalo-admin/settings") {
+    if (url.pathname === "/api/zalo-admin/settings") {
       if (method === "PUT") settings = { ...body, revision: settings.revision + 1 };
       data = { settings, configured: true };
     } else if (url.pathname === "/api/zalo-admin/images" && method === "POST") {
@@ -64,5 +58,5 @@ export function installZaloTestFetch() {
     }
     return Response.json({ success: true, data });
   }) as typeof fetch;
-  return { fetcher, requests, setWritable(value: boolean) { writable = value; }, setIdentity(value: string) { identity = value; }, loseNextReply() { loseNextReply = true; }, sent };
+  return { fetcher, requests, loseNextReply() { loseNextReply = true; }, sent };
 }

@@ -4,7 +4,6 @@ import { AntdRegistry } from '@ant-design/nextjs-registry';
 import { AppShell } from '@/components/layout/app-shell';
 import { Providers } from '@/components/providers';
 import { loadBusinessProfile } from '@/lib/business-profile.server';
-import { isAuthEnforced } from '@/lib/auth/config';
 import { areV2OperationsEnabled } from '@/lib/v2/feature-flag';
 import { palette, themeVariables } from '@/lib/ui-theme';
 import './globals.css';
@@ -57,7 +56,6 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             <AppShell
               businessProfile={businessProfile}
               v2OperationsEnabled={v2OperationsEnabled}
-              authEnforced={isAuthEnforced()}
             >
               {children}
             </AppShell>

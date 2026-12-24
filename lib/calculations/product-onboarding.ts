@@ -54,6 +54,7 @@ export function calculateOnboardingProductCost(input: {
   toppingCost: number;
   packagingCost: number;
   overheadRate: number;
+  extraCost?: number;
   allocatedFixedCost: number;
 }) {
   const costs = calculateProductCost({
@@ -61,6 +62,7 @@ export function calculateOnboardingProductCost(input: {
     toppingCost: input.toppingCost,
     packagingCost: input.packagingCost,
     overheadRate: input.overheadRate,
+    extraCost: input.extraCost,
     allocatedFixedCost: input.allocatedFixedCost,
   });
   return { recipeCost: input.milkCost, ...costs };

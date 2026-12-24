@@ -1,7 +1,5 @@
 import { apiError, apiSuccess, errorMessage } from "@/lib/api-response";
 import { DomainError } from "@/services/v2/errors";
-import { authErrorResponse } from "@/lib/auth/api";
-import { requireFinanceAccess } from "@/lib/auth/finance";
 import { financeEntryIdSchema, updateFinanceEntrySchema } from "@/lib/validators/finance";
 import { deleteFinanceEntry, updateFinanceEntry } from "@/services/finance.service";
 
@@ -17,11 +15,10 @@ export async function PUT(request: Request, context: TransactionContext) {
   }
 
   try {
-    await requireFinanceAccess(request);
     if (!await updateFinanceEntry(id, entry.data)) return apiError("Không tìm thấy giao dịch.", 404);
     return apiSuccess({ id }, "Đã cập nhật giao dịch.");
   } catch (error) {
-    return authErrorResponse(error) ?? apiError(errorMessage(error), error instanceof DomainError ? error.status : 503);
+    return apiError(errorMessage(error), error instanceof DomainError ? error.status : 503);
   }
 }
 
@@ -30,10 +27,9 @@ export async function DELETE(request: Request, context: TransactionContext) {
   if (!financeEntryIdSchema.safeParse(id).success) return apiError("Mã giao dịch không hợp lệ.", 422);
 
   try {
-    await requireFinanceAccess(request);
     if (!await deleteFinanceEntry(id)) return apiError("Không tìm thấy giao dịch.", 404);
     return apiSuccess({ id }, "Đã xóa giao dịch.");
   } catch (error) {
-    return authErrorResponse(error) ?? apiError(errorMessage(error), error instanceof DomainError ? error.status : 503);
+    return apiError(errorMessage(error), error instanceof DomainError ? error.status : 503);
   }
 }

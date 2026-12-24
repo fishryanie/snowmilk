@@ -51,7 +51,7 @@ export function DailyAreaChart({ daily, income, expense }: DailyAreaChartProps) 
   const [mode, setMode] = useState<Mode>("line");
   const [solo, setSolo] = useState<string>();
   const series = [
-    { key: "income", label: income?.name ?? "Doanh thu", color: token.colorPrimary, values: seriesValues(daily, "revenue", income) },
+    { key: "income", label: income?.name ?? "Thu nhập", color: token.colorPrimary, values: seriesValues(daily, "revenue", income) },
     { key: "expense", label: expense?.name ?? "Chi phí", color: palette.expense, values: seriesValues(daily, "expenseTotal", expense) },
   ];
   const visible = series.filter(({ key }) => !solo || solo === key);

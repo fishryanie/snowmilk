@@ -1,3 +1,4 @@
+import { operationCollections } from "@/lib/operation-collections";
 import mongoose, { Schema } from "mongoose";
 import {
   activeField,
@@ -5,7 +6,6 @@ import {
   type V2HookDocument,
   v2SchemaOptions,
   versionField,
-  V2_COLLECTIONS,
 } from "./helpers";
 
 const CategorySchema = new Schema(
@@ -37,7 +37,7 @@ const CategorySchema = new Schema(
     version: versionField,
     actor: { type: ActorSchema, required: true },
   },
-  v2SchemaOptions(V2_COLLECTIONS.categories),
+  v2SchemaOptions(operationCollections.categories),
 );
 
 CategorySchema.index(

@@ -21,6 +21,7 @@
 
 # production
 /build
+/public/receipt-ocr/
 
 # misc
 .DS_Store
@@ -42,3 +43,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Generated workbook analysis
+/docs/excel-profile.json

@@ -6,6 +6,10 @@ import { ReceiptBudgetError } from "@/services/receipt-scan-budget";
 export const runtime = "nodejs";
 export const maxDuration = 90;
 
+export function GET() {
+  return apiSuccess({ available: Boolean(process.env.DEEPSEEK_API_KEY?.trim()) });
+}
+
 export async function POST(request: Request) {
   try {
     if (Number(request.headers.get("content-length")) > MAX_RECEIPT_BASE64 + 1000) {

@@ -1,4 +1,4 @@
-import { getAuthMongo } from "@/lib/auth/mongo";
+import { getMongoClient } from "@/lib/mongo-client";
 import { ZaloMenuImages } from "@/lib/zalo/media";
 
 export const runtime = "nodejs";
@@ -6,7 +6,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   if (!/^[a-f0-9]{64}$/.test(id)) return new Response(null, { status: 404 });
   try {
-    const image = await new ZaloMenuImages(getAuthMongo().db).read(id);
+    const image = await new ZaloMenuImages(getMongoClient().db).read(id);
     if (!image) return new Response(null, { status: 404 });
     const headers = {
       "Content-Type": image.mime, "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable",

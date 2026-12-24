@@ -1,10 +1,10 @@
+import { operationCollections } from "@/lib/operation-collections";
 import mongoose, { Schema } from "mongoose";
 import {
   activeField,
   ActorSchema,
   v2SchemaOptions,
   versionField,
-  V2_COLLECTIONS,
 } from "./helpers";
 
 const BrandColorsSchema = new Schema(
@@ -51,7 +51,7 @@ const OrganizationSchema = new Schema(
     version: versionField,
     actor: { type: ActorSchema, required: true },
   },
-  v2SchemaOptions(V2_COLLECTIONS.organizations),
+  v2SchemaOptions(operationCollections.organizations),
 );
 
 OrganizationSchema.index({ code: 1 }, { unique: true, name: "uq_org_code" });

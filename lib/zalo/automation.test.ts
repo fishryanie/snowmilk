@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { botSettingsSchema, decideAutoReply, defaultBotSettings } from "./automation";
 import { safeMediaUrl } from "./types";
-import { permissionForRequest, roleCan } from "../auth/permissions";
 
 const context = { firstMessage: false, name: "An", chatType: "PRIVATE" };
 describe("Zalo automation", () => {
@@ -28,7 +27,6 @@ describe("Zalo automation", () => {
       const settings = defaultBotSettings(); settings.rules[0].photoUrl = photoUrl;
       expect(botSettingsSchema.safeParse(settings).success).toBe(false);
     }
-    expect(permissionForRequest("/api/zalo-admin/images", "POST")).toBe("settings:manage");
   });
   test("supports both numbered choices and Vietnamese keywords with or without accents", () => {
     for (const text of ["1", "Chọn 1", "Mình muốn xem THỰC ĐƠN", "cho minh xem thuc don"]) {
@@ -77,12 +75,5 @@ describe("Zalo automation", () => {
   test("media URLs cannot introduce scripts or non-HTTPS content", () => {
     for (const url of ["javascript:alert(1)", "data:text/html,hello", "http://example.com/a", "invalid"]) expect(safeMediaUrl(url)).toBeUndefined();
     expect(safeMediaUrl("https://example.com/a.jpg")).toBe("https://example.com/a.jpg");
-  });
-  test("staff may handle conversations but only owners may change automation", () => {
-    expect(permissionForRequest("/api/zalo-admin/conversations/customer/reply", "POST")).toBe("sales:write");
-    expect(permissionForRequest("/api/zalo-admin/settings", "PUT")).toBe("settings:manage");
-    expect(roleCan("staff", "sales:write")).toBe(true);
-    expect(roleCan("staff", "settings:manage")).toBe(false);
-    expect(roleCan("viewer", "sales:write")).toBe(false);
   });
 });

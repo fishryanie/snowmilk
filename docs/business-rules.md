@@ -3,9 +3,9 @@
 1. Tiền lưu dưới dạng số VND, không lưu chuỗi có ký hiệu tiền.
 2. Ngày lưu dưới dạng `Date`; ngày serial Excel được chuẩn hóa theo epoch 1899-12-30.
 3. Số lượng, đơn giá và chi phí không được âm.
-4. Một ngày có thể có nhiều sale nếu khác mẻ hoặc phương thức thanh toán.
-5. Ghi trùng ngày + mẻ + thanh toán phải xác nhận ghi đè.
-6. Sale lưu snapshot giá bán và cost/ly để báo cáo lịch sử ổn định.
+4. Mỗi nguồn thu có thể có nhiều ngày ghi nhận.
+5. Tổng thu mỗi ngày bằng tiền mặt cộng chuyển khoản theo bộ lọc.
+6. Nhập hàng được lưu riêng. Chi phí và cơ sở vật chất dùng chung `expenses` và được phân loại theo nguồn chi.
 7. Giá vốn bình quân hàng hóa lấy tổng tiền mua chia tổng lượng quy đổi; khi chưa mua dùng giá tham khảo/quy cách.
 8. Khấu hao tháng chỉ tính cho tài sản kích hoạt.
 9. Chi phí mua hàng, chi phí vận hành và vốn đầu tư là ba nhóm khác nhau. Phiếu nhập hàng, chi phí và tài sản đều phải ghi nguồn tiền. Chỉ phiếu nhập và tài sản dùng `Tiền cá nhân` làm tăng tổng vốn đã bỏ; mọi nguồn vẫn được tính là tiền ra.
@@ -13,7 +13,7 @@
 11. Import có lỗi bắt buộc sẽ dừng toàn bộ; cảnh báo không chặn import.
 12. Chạy lại file import dùng upsert theo code/legacyId, không nhân đôi dữ liệu.
 13. Trang Chốt doanh thu chỉ nhập ngày, tiền mặt và tiền chuyển khoản trong modal. Mỗi ngày có đúng một bản; lưu trùng phải xác nhận cập nhật.
-14. Bản chốt chỉ lưu ba trường trên (ngoài `_id` của MongoDB). Không lưu tổng doanh thu, mẻ, sản lượng, ghi chú, giá vốn hay lợi nhuận ước tính. Báo cáo, quỹ lương và vốn tính doanh thu bằng tiền mặt + tiền chuyển khoản khi đọc.
+14. Bản chốt chỉ lưu ba trường trên (ngoài `_id` của MongoDB). Không lưu tổng doanh thu, sản lượng, ghi chú, giá vốn hay lợi nhuận ước tính. Báo cáo, quỹ lương và vốn tính doanh thu bằng tiền mặt + tiền chuyển khoản khi đọc.
 15. Tiền còn lại của tiệm để claim và hiển thị trên Dashboard được tính bằng tổng doanh thu thực nhận trừ tổng tiền nhập hàng, chi phí và tài sản có nguồn `Tiền bán hàng`. Chỉ phiếu nhập và tài sản đang dùng `Tiền cá nhân`, có nguyên giá nhỏ hơn số tiền còn lại mới được chọn; tổng nhiều khoản được chọn cũng phải nhỏ hơn số tiền còn lại. Khi claim, hệ thống ghi snapshot thoái vốn và đổi nguồn tiền của phiếu nhập hoặc tài sản sang `Tiền bán hàng`; khi xóa claim, nguồn tiền được hoàn lại thành `Tiền cá nhân`.
 16. Gợi ý quỹ dự phòng 30 ngày trên Dashboard chỉ là tham khảo vận hành, không phải hạn mức claim. Hạn mức claim luôn dùng số tiền còn lại theo quy tắc 15.
 17. Phiếu nhập, chi phí và tài sản cũ hoặc được import từ workbook không có thông tin nguồn tiền được mặc định là `Tiền cá nhân` để giữ tương thích với số liệu lịch sử. Bản ghi mới mặc định dùng `Tiền bán hàng` trên giao diện.
@@ -28,6 +28,6 @@
 26. Chi phí có `accountingTreatment=inventory_cost` được đưa vào giá vốn mua hàng và không được trừ lần nữa như chi phí vận hành khi tính lợi nhuận. Khoản chưa thanh toán vẫn là chi phí/công nợ phát sinh nhưng chỉ làm giảm số dư tiền tiệm sau khi chuyển sang `paid`.
 27. Thanh toán tiệt trùng cuối tuần được ghi thành chứng từ `expensepayments`, nhóm theo bên nhận và nguồn tiền, lưu snapshot tổng số lít/tổng tiền cùng từng expense cấu thành.
 28. Hàng mua vào lưu quy cách đóng gói và khối lượng/thể tích của cả đơn vị mua, không lưu số “hạt”. Ví dụ túi trân châu 1 kg giá 28.000 đ có `packageQuantity=1`, `costUnit=kg`; định lượng 60 g được server quy đổi về 0,06 kg để tính giá vốn.
-29. Nền sữa và topping đã nấu là hai loại mẻ chuẩn bị độc lập. Mỗi mẻ phải lưu sản lượng thành phẩm thực tế; giá vốn trên ml hoặc g lấy tổng cost mẻ chia sản lượng này.
-30. Sản phẩm không sở hữu công thức nấu. Sản phẩm tham chiếu một mẻ nền sữa và 0-n mẻ topping, đồng thời lưu lượng dùng cho một đơn vị bán. Hai SKU M/L có thể cùng dùng nền/topping nhưng có số ml sữa khác nhau và số g topping giống nhau.
-31. Không được xóa mẻ chuẩn bị đang được sản phẩm tham chiếu. Khi sửa cost hoặc tên mẻ, hệ thống phải cập nhật lại snapshot và giá vốn của các sản phẩm cấu thành liên quan.
+29. Mỗi sản phẩm lưu lượng nguyên liệu và bao bì cho một phần.
+30. Máy chủ quy đổi về đơn vị tính giá vốn của từng nguyên liệu.
+31. Chi phí khác cho một phần được cộng một lần vào giá vốn sản phẩm.

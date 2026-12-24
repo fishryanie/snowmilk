@@ -1,3 +1,4 @@
+import { operationCollections } from "@/lib/operation-collections";
 import mongoose, { Schema } from "mongoose";
 import {
   businessDateField,
@@ -7,7 +8,6 @@ import {
   v2SchemaOptions,
   versionField,
   vndField,
-  V2_COLLECTIONS,
 } from "./helpers";
 
 const RevenueDimensionFactSchema = new Schema(
@@ -86,7 +86,7 @@ const DailyRevenueFactSchema = new Schema(
     sourceChecksum: { type: String, required: true, trim: true },
     version: versionField,
   },
-  v2SchemaOptions(V2_COLLECTIONS.dailyRevenueFacts),
+  v2SchemaOptions(operationCollections.dailyRevenueFacts),
 );
 
 DailyRevenueFactSchema.index(

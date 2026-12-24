@@ -4,14 +4,12 @@ import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant
 import { Alert, App, Button, Card, Image, Input, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
 import { useState } from 'react';
 import { PageHeader } from '@/components/common/page-header';
-import { useCurrentAccess } from '@/components/v2/access-context';
 import { errorText } from '@/components/v2/api-client';
 import { money, type ShopProduct } from '@/lib/storefront-core/types';
 import { ProductEditor, availabilityOptions } from './product-editor';
 import { OnlineError, saveOnline, useOnlineQuery, type Catalog } from './shared';
 
 export function OnlineProducts() {
-  const { can } = useCurrentAccess();
   const { message } = App.useApp();
   const query = useOnlineQuery<Catalog>('/api/storefront-admin/catalog');
   const [search, setSearch] = useState('');
@@ -19,7 +17,6 @@ export function OnlineProducts() {
   const [editor, setEditor] = useState<{ product: ShopProduct | null } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const allowed = can('catalog:write');
   const products = (query.data?.products ?? []).filter(
     p => (status === 'all' || p.status === status) && `${p.name} ${p.category}`.toLocaleLowerCase('vi-VN').includes(search.trim().toLocaleLowerCase('vi-VN')),
   );
@@ -45,11 +42,9 @@ export function OnlineProducts() {
         title='Món trên app'
         description='Thêm, sửa, xóa món, ảnh, giá bán, topping và số lượng còn nhận đơn online.'
         actions={
-          allowed ? (
-            <Button type='primary' icon={<PlusOutlined />} onClick={() => setEditor({ product: null })}>
-              Thêm món
-            </Button>
-          ) : undefined
+          <Button type='primary' icon={<PlusOutlined />} onClick={() => setEditor({ product: null })}>
+            Thêm món
+          </Button>
         }
       />
       <Alert
@@ -115,34 +110,30 @@ export function OnlineProducts() {
               ),
             },
             { title: 'Thứ tự', dataIndex: 'sortOrder', width: 80 },
-            ...(allowed
-              ? [
-                  {
-                    title: 'Thao tác',
-                    key: 'actions',
-                    fixed: 'right' as const,
-                    width: 190,
-                    render: (_: unknown, p: ShopProduct) => (
-                      <Space>
-                        <Button icon={<EditOutlined />} disabled={deleting !== null} onClick={() => setEditor({ product: p })}>
-                          Sửa
-                        </Button>
-                        <Popconfirm
-                          title={`Xóa món “${p.name}”?`}
-                          description='Món sẽ được gỡ khỏi menu. Các đơn đã đặt vẫn giữ thông tin món.'
-                          okText='Xóa món'
-                          cancelText='Giữ lại'
-                          okButtonProps={{ danger: true }}
-                          onConfirm={() => deleteProduct(p)}>
-                          <Button danger icon={<DeleteOutlined />} loading={deleting === p.id} disabled={deleting !== null}>
-                            Xóa
-                          </Button>
-                        </Popconfirm>
-                      </Space>
-                    ),
-                  },
-                ]
-              : []),
+            {
+              title: 'Thao tác',
+              key: 'actions',
+              fixed: 'right' as const,
+              width: 190,
+              render: (_: unknown, p: ShopProduct) => (
+                <Space>
+                  <Button icon={<EditOutlined />} disabled={deleting !== null} onClick={() => setEditor({ product: p })}>
+                    Sửa
+                  </Button>
+                  <Popconfirm
+                    title={`Xóa món “${p.name}”?`}
+                    description='Món sẽ được gỡ khỏi menu. Các đơn đã đặt vẫn giữ thông tin món.'
+                    okText='Xóa món'
+                    cancelText='Giữ lại'
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => deleteProduct(p)}>
+                    <Button danger icon={<DeleteOutlined />} loading={deleting === p.id} disabled={deleting !== null}>
+                      Xóa
+                    </Button>
+                  </Popconfirm>
+                </Space>
+              ),
+            },
           ]}
         />
       </Card>

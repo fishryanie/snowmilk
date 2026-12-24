@@ -23,7 +23,7 @@ export async function migrateFinanceSources(db: Db, apply = false) {
     schedules.find({ financeSourceId: null }).toArray(),
     expenses.find({ financeDirection: "income" }).toArray(),
   ]);
-  const defaults = new Map(defaultSources.map((source) => [source.id, source]));
+  const defaults = new Map(defaultSources.filter(source => source.direction === "expense").map((source) => [source.id, source]));
   for (const row of income) {
     const source = legacyRevenueSource(row);
     defaults.set(source.id, source);

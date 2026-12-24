@@ -331,13 +331,13 @@ export function buildLegacyRecipeBackfillPlan(input: {
           });
           continue;
         }
-        const fullBatch = normalizeLegacyQuantity(
+        const recipeQuantity = normalizeLegacyQuantity(
           component.quantity,
           component.unit,
           `${sourceRecipeCode}.${componentCode}.quantity`,
         );
         const inputQuantity = multiplyDecimalRatioExact(
-          fullBatch.quantity,
+          recipeQuantity.quantity,
           servingMl,
           yieldMl,
           `${sourceRecipeCode}.${componentCode}.serving-ratio`,
@@ -345,14 +345,14 @@ export function buildLegacyRecipeBackfillPlan(input: {
         const estimatedUnitCostVnd = normalizeLegacyCostRate(
           component.unitCost,
           component.costUnit,
-          fullBatch.unit,
+          recipeQuantity.unit,
           `${sourceRecipeCode}.${componentCode}.unitCost`,
         );
         addInventoryItem(inventoryItems, {
           code: componentCode,
           name: name(ingredient.name) || name(component.ingredientName),
           itemType: "raw_material",
-          baseUnit: fullBatch.unit,
+          baseUnit: recipeQuantity.unit,
           legacySourceId: componentId,
           isActive: ingredient.isActive !== false,
           note: name(ingredient.note),
@@ -362,7 +362,7 @@ export function buildLegacyRecipeBackfillPlan(input: {
           inventoryItemCode: componentCode,
           itemName: name(ingredient.name) || name(component.ingredientName),
           inputQuantity,
-          unit: fullBatch.unit,
+          unit: recipeQuantity.unit,
           expectedYieldPercent: null,
           estimatedUnitCostVnd,
           preparationNote:

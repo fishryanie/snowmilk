@@ -1,3 +1,4 @@
+import { areV2OperationsEnabled } from "@/lib/v2/feature-flag";
 import mongoose, { Schema, type SchemaDefinitionProperty } from "mongoose";
 
 // Mongoose infers `unknown` for hooks on dynamically defined schemas. Keeping
@@ -90,26 +91,6 @@ export function decimalDifferenceExact(left: string, right: string) {
   return formatExactDecimal(aligned.left - aligned.right, aligned.scale);
 }
 
-export const V2_COLLECTIONS = {
-  organizations: "v2_organizations",
-  locations: "v2_locations",
-  memberships: "v2_memberships",
-  businessLines: "v2_business_lines",
-  categories: "v2_categories",
-  catalogProducts: "v2_catalog_products",
-  skus: "v2_skus",
-  skuPrices: "v2_sku_prices",
-  inventoryItems: "v2_inventory_items",
-  recipes: "v2_recipes",
-  recipeVersions: "v2_recipe_versions",
-  salesDays: "v2_sales_days",
-  revenueEntries: "v2_revenue_entries",
-  dailyRevenueFacts: "v2_daily_revenue_facts",
-  auditLogs: "v2_audit_logs",
-  migrationRuns: "v2_migration_runs",
-  purchaseReceipts: "v2_purchase_receipts",
-} as const;
-
 export const UNIT_VALUES = ["g", "ml", "each"] as const;
 export const SALES_UNIT_VALUES = [
   "box",
@@ -160,8 +141,13 @@ export const LegacySourceSchema = new Schema(
 );
 
 export function v2SchemaOptions(collection: string) {
+  // Loading a route registers its models even when the write feature is off.
+  // Either createCollection or createIndexes would materialize empty collections.
+  const enabled = areV2OperationsEnabled();
   return {
     collection,
+    autoCreate: enabled,
+    autoIndex: enabled,
     timestamps: true as const,
     versionKey: false as const,
     strict: "throw" as const,

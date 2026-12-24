@@ -32,7 +32,7 @@ describe.skipIf(!uri)("dashboard aggregates and read indexes (isolated MongoDB)"
     db = client.db(dbName);
   });
   beforeEach(async () => {
-    for (const name of ["purchases", "expenses", "sales", "ingredients", "fixedexpenses", "financesources", "revenues"]) {
+    for (const name of ["purchases", "expenses", "revenueentries", "ingredients", "fixedexpenses", "financesources", "revenues"]) {
       await db.collection(name).deleteMany({});
     }
   });
@@ -48,7 +48,7 @@ describe.skipIf(!uri)("dashboard aggregates and read indexes (isolated MongoDB)"
     const [finance] = await db.collection("purchases")
       .aggregate<InvestmentFacet>(investmentFacetPipeline(range)).toArray();
     expect(finance).toEqual({ period: [], investments: [], summary: [] });
-    expect(await db.collection("sales").aggregate(cumulativeSalesPipeline).toArray()).toEqual([]);
+    expect(await db.collection("revenueentries").aggregate(cumulativeSalesPipeline).toArray()).toEqual([]);
   });
 
   test("keeps legacy paid defaults and unpaid expenses distinct", async () => {
@@ -65,7 +65,7 @@ describe.skipIf(!uri)("dashboard aggregates and read indexes (isolated MongoDB)"
     const [facet] = await db.collection("expenses")
       .aggregate<ExpenseFacet>(expenseFacetPipeline(range)).toArray();
     expect(facet.summary[0]).toMatchObject({ total: 890, salesFundedTotal: 400 });
-    expect(facet.period).toHaveLength(5);
+    expect(facet.period).toHaveLength(6);
     expect(facet.period.find((row) => row.amount === 500)?.accountingTreatment).toBe("inventory_cost");
   });
 
@@ -82,10 +82,10 @@ describe.skipIf(!uri)("dashboard aggregates and read indexes (isolated MongoDB)"
       { expenseDate: range.$gte, paidAt: after, financeScope: "personal", paymentStatus: "paid", amount: 300 },
       { expenseDate: range.$gte, financeScope: "business", paymentStatus: "paid", amount: 900 },
     ]);
-    const [facet] = await expenses.aggregate<ExpenseFacet>(expenseFacetPipeline(range, true)).toArray();
+    const [facet] = await expenses.aggregate<ExpenseFacet>(expenseFacetPipeline(range)).toArray();
     const report = buildFinanceReport({
       from: "2026-10-01", to: "2026-10-13", sources: defaultSources, expenses: facet.period,
-      revenues: [], sales: [], purchases: [], equipment: [],
+      revenues: [], purchases: [],
     });
     expect(report.kpis).toMatchObject({ revenue: 0, expenseTotal: 2100, cashOut: 1200, outstandingExpenseTotal: 1100 });
     expect(facet.summary[0].total).toBe(900);
@@ -102,7 +102,7 @@ describe.skipIf(!uri)("dashboard aggregates and read indexes (isolated MongoDB)"
       { category: "Sửa chữa", amount: 50, expenseDate: range.$gte },
     ]);
     await db.collection("fixedexpenses").insertOne({ facility: true, financeScope: "business" });
-    const plan = { newSources: 6, expenses: 2, schedules: 1, receipts: 1 };
+    const plan = { newSources: 5, expenses: 2, schedules: 1, receipts: 1 };
     expect(await migrateFinanceSources(db)).toEqual(plan);
     expect(await expenses.countDocuments()).toBe(3);
     expect(await migrateFinanceSources(db, true)).toEqual(plan);
@@ -114,8 +114,9 @@ describe.skipIf(!uri)("dashboard aggregates and read indexes (isolated MongoDB)"
     expect(await db.collection("revenues").findOne({ _id: receipt })).toMatchObject({
       financeSourceId: "personal-income", financeScope: "personal", amount: 120, revenueDate: range.$gte,
     });
-    const [business] = await expenses.aggregate<ExpenseFacet>(expenseFacetPipeline(range)).toArray();
-    expect(business.period.map((row) => row.amount)).toEqual([50]);
+    const [result] = await expenses.aggregate<ExpenseFacet>(expenseFacetPipeline(range)).toArray();
+    expect(result.period.map((row) => row.amount).sort()).toEqual([50, 75]);
+    expect(result.summary[0].total).toBe(50);
   });
 
   test("preserves owner investment when claimed sources change funding or are deleted", async () => {
@@ -147,12 +148,13 @@ describe.skipIf(!uri)("dashboard aggregates and read indexes (isolated MongoDB)"
   });
 
   test("revenue comes directly from the two amounts, ignoring stale computed values", async () => {
-    await db.collection("sales").insertMany([
-      { saleDate: new Date("2026-10-01T17:00:00Z"), cashReceived: 60, bankTransferReceived: 40, netRevenue: 999 },
-      { saleDate: new Date("2026-10-02T17:00:00Z"), cashReceived: 10, bankTransferReceived: 20 },
-      { saleDate: new Date("2026-10-03T17:00:00Z"), cashReceived: 0, bankTransferReceived: 0 },
+    await db.collection("revenueentries").insertMany([
+      { financeSourceId: "milk-shop", saleDate: new Date("2026-10-01T17:00:00Z"), cashReceived: 60, bankTransferReceived: 40, netRevenue: 999 },
+      { financeSourceId: "milk-shop", saleDate: new Date("2026-10-02T17:00:00Z"), cashReceived: 10, bankTransferReceived: 20 },
+      { financeSourceId: "eboost-salary", saleDate: range.$gte, cashReceived: 1000, bankTransferReceived: 20 },
+      { financeSourceId: "milk-shop", saleDate: new Date("2026-10-03T17:00:00Z"), cashReceived: 0, bankTransferReceived: 0 },
     ]);
-    const [summary] = await db.collection("sales").aggregate<CumulativeSalesSummary>(cumulativeSalesPipeline).toArray();
+    const [summary] = await db.collection("revenueentries").aggregate<CumulativeSalesSummary>(cumulativeSalesPipeline).toArray();
     expect(summary).toMatchObject({ totalRevenue: 130 });
   });
 

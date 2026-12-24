@@ -31,10 +31,7 @@ export function invalidateApiData(clear = false) {
 export async function apiFetch(input: RequestInfo | URL, init?: RequestInit) {
   const response = await fetch(input, init);
   const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-  if (response.status === 401 || response.status === 403) {
-    // Do not leave another user's/role's protected data in the browser cache.
-    void invalidateApiData(true);
-  } else if (response.ok && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+  if (response.ok && !["GET", "HEAD", "OPTIONS"].includes(method)) {
     void invalidateApiData();
   }
   return response;

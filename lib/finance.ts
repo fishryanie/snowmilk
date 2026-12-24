@@ -18,7 +18,6 @@ export const financeScopeLabels = {
 export const businessExpenseFilter = { financeDirection: { $ne: "income" }, financeScope: { $in: ["business", null] } };
 export const householdEntryFilter = { financeDirection: { $ne: "income" }, financeScope: { $in: [...householdScopes] } };
 
-export const expenseLogUrl = "/api/expenses?view=log";
 export const expenseScopes = ["business", "personal"] as const;
 export const expenseLogFilter = {
   financeScope: { $in: [...financeScopes, null] },

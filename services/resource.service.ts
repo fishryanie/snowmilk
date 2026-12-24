@@ -7,12 +7,6 @@ import {
   productCostRates,
 } from "@/lib/calculations/costing";
 import {
-  calculateBatchElectricityCost,
-  calculatePreparationBatchCost,
-  preparationUtilities,
-  type PreparationBatchType,
-} from "@/lib/calculations/preparation-batch";
-import {
   normalizePurchaseUnit,
   summarizePurchases,
   type PurchaseQuantityRecord,
@@ -42,9 +36,7 @@ import {
 import { vietnamDateKey, vietnamDayBoundary } from "@/lib/vietnam-date";
 import type { ResourceName } from "@/lib/validators/resources";
 import { Ingredient } from "@/models/Ingredient";
-import { Equipment } from "@/models/Equipment";
 import { Expense } from "@/models/Expense";
-import { MilkBatch } from "@/models/MilkBatch";
 import { Product } from "@/models/Product";
 import { Purchase } from "@/models/Purchase";
 import { ProductSize } from "@/models/Size";
@@ -53,7 +45,6 @@ import {
   nextIngredientCode,
   type IngredientCategory,
 } from "@/lib/ingredient-code";
-import { recalculateComposedProductCosts } from "@/services/product-onboarding.service";
 
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -85,19 +76,6 @@ type PurchaseInput = PurchaseCommonInput &
         saveToCatalog: boolean;
       }
   );
-
-type EquipmentInput = {
-  purchaseDate: Date;
-  name: string;
-  category?: string;
-  quantity: number;
-  unitPrice: number;
-  fundingSource?: PurchaseFundingSource;
-  residualValue?: number;
-  usefulLifeMonths?: number;
-  isActive?: boolean;
-  note?: string;
-};
 
 type ProductInput = {
   toppingIngredientId: string;
@@ -136,130 +114,6 @@ async function createIngredient(payload: Record<string, unknown>) {
   throw new Error("Không thể tạo mã hàng hóa. Vui lòng thử lại.");
 }
 
-type BatchInput = {
-  name: string;
-  batchType?: PreparationBatchType;
-  outputQuantity?: number;
-  outputUnit?: string;
-  actualLiters?: number;
-  cookingHours: number;
-  ingredients: Array<{
-    ingredientId: string;
-    quantity: number;
-    unit?: string;
-    note?: string;
-  }>;
-  note?: string;
-};
-
-async function nextBatchCode() {
-  const records = await MilkBatch.find({ code: /^ME-\d+$/ })
-    .select("code")
-    .lean();
-  const max = records.reduce((current, record) => {
-    const number = Number(String(record.code).replace("ME-", ""));
-    return Number.isFinite(number) ? Math.max(current, number) : current;
-  }, 0);
-  return `ME-${String(max + 1).padStart(3, "0")}`;
-}
-
-async function batchPayload(
-  payload: BatchInput,
-  code: string,
-  editingId?: string,
-) {
-  const [ingredients, duplicate] = await Promise.all([
-    Ingredient.find({
-      _id: {
-        $in: payload.ingredients.map((item) => item.ingredientId),
-      },
-      isActive: true,
-    }).lean(),
-    MilkBatch.exists({
-      name: payload.name,
-      ...(editingId ? { _id: { $ne: editingId } } : {}),
-    }),
-  ]);
-  if (duplicate) throw new Error("Tên mẻ chuẩn bị đã tồn tại.");
-  const ingredientsById = new Map(
-    ingredients.map((ingredient) => [String(ingredient._id), ingredient]),
-  );
-  if (
-    payload.ingredients.some(
-      (item) => !ingredientsById.has(item.ingredientId),
-    )
-  ) {
-    throw new Error(
-      "Có nguyên liệu không tồn tại hoặc đã ngừng kích hoạt.",
-    );
-  }
-  const resolvedIngredients = payload.ingredients.map((item) => {
-    const ingredient = ingredientsById.get(item.ingredientId)!;
-    const unitCost = Number(ingredient.averageUnitCost ?? 0);
-    const costUnit = String(ingredient.costUnit ?? "").trim();
-    const unit = String(item.unit ?? costUnit).trim();
-    if (!costUnit || !unit) {
-      throw new Error(`${ingredient.name} chưa có đơn vị tính hợp lệ.`);
-    }
-    return {
-      ingredientId: ingredient._id,
-      ingredientName: ingredient.name,
-      quantity: item.quantity,
-      unit,
-      unitCost,
-      amount: calculateIngredientCostWithUnits({
-        quantity: item.quantity,
-        quantityUnit: unit,
-        unitCost,
-        costUnit,
-      }),
-      note: item.note ?? "",
-      costUnit,
-    };
-  });
-  const electricityCost = calculateBatchElectricityCost(payload.cookingHours);
-  const batchType = payload.batchType ?? "milk_base";
-  const outputQuantity =
-    Number(payload.outputQuantity ?? 0) || Number(payload.actualLiters ?? 0);
-  const outputUnit =
-    payload.outputUnit || (payload.actualLiters != null ? "lít" : "");
-  if (!outputUnit) throw new Error("Chưa chọn đơn vị thành phẩm.");
-  const costs = calculatePreparationBatchCost({
-    batchType,
-    outputQuantity,
-    outputUnit,
-    ingredients: resolvedIngredients.map((item) => ({
-      quantity: item.quantity,
-      unit: item.unit,
-      unitCost: item.unitCost,
-      costUnit: item.costUnit,
-    })),
-    electricityCost,
-    waterCleaningCost: preparationUtilities.waterCleaningCost,
-  });
-
-  return {
-    code,
-    name: payload.name,
-    batchType,
-    outputQuantity,
-    outputUnit,
-    outputBaseQuantity: costs.outputBaseQuantity,
-    outputBaseUnit: costs.outputBaseUnit,
-    costPerBaseUnit: costs.costPerBaseUnit,
-    actualLiters: costs.actualLiters,
-    cookingHours: payload.cookingHours,
-    ...preparationUtilities,
-    ingredientCost: costs.ingredientCost,
-    electricityCost,
-    totalCost: costs.totalCost,
-    costPerLiter: costs.costPerLiter,
-    costPerMl: costs.costPerMl,
-    ingredients: resolvedIngredients,
-    note: payload.note ?? "",
-  };
-}
-
 async function nextProductCode() {
   const records = await Product.find({ code: /^SP-\d+$/ })
     .select("code")
@@ -286,9 +140,6 @@ async function productPayload(
       _id: payload.sizeId,
       isActive: true,
     }).lean();
-  const batch = await MilkBatch.findOne()
-      .sort({ cookedAt: -1, createdAt: -1 })
-      .lean();
   if (!topping) {
     throw new Error("Topping không tồn tại hoặc đã ngừng kích hoạt.");
   }
@@ -314,7 +165,22 @@ async function productPayload(
   if (duplicate) {
     throw new Error("Sản phẩm với topping và size này đã tồn tại.");
   }
-  const milkCost = Number(size.milkMl ?? 0) * Number(batch?.costPerMl ?? 0);
+  let milkCost = 0;
+  if (size.milkMl) {
+    const ingredients = await Ingredient.find({ category: "Nguyên liệu", isActive: true })
+      .select("name averageUnitCost costUnit").lean();
+    const candidates = ingredients.filter(isFreshMilkIngredient);
+    const milk = candidates[0];
+    if (candidates.length !== 1 || !milk?.averageUnitCost) {
+      throw new Error("Hãy chọn nguyên liệu sữa trực tiếp trong Sản phẩm.");
+    }
+    milkCost = calculateIngredientCostWithUnits({
+      quantity: size.milkMl,
+      quantityUnit: "ml",
+      unitCost: milk.averageUnitCost,
+      costUnit: milk.costUnit,
+    });
+  }
   const toppingCost = calculateIngredientCostWithUnits({
     quantity: payload.toppingGrams,
     quantityUnit: "g",
@@ -337,9 +203,6 @@ async function productPayload(
     name: `${topping.name} - ${size.name}`,
     toppingIngredientId: topping._id,
     sizeId: size._id,
-    milkBatchId: batch?._id ?? null,
-    milkBatchCode: batch?.code ?? "",
-    milkBatchName: batch?.name ?? "",
     toppingName: topping.name,
     sizeName: size.name,
     toppingGrams: payload.toppingGrams,
@@ -356,38 +219,6 @@ async function productPayload(
       costs.fullCost > Number(size.sellingPrice ?? 0) * 2,
     isActive: payload.isActive ?? true,
   };
-}
-
-function equipmentPayload(payload: EquipmentInput, code: string) {
-  const totalAmount = payload.quantity * payload.unitPrice;
-  const isActive = payload.isActive ?? true;
-  const residualValue = payload.residualValue ?? 0;
-  const monthlyDepreciation =
-    isActive && payload.usefulLifeMonths
-      ? Math.max(0, totalAmount - residualValue) / payload.usefulLifeMonths
-      : 0;
-  return {
-    ...payload,
-    code,
-    totalAmount,
-    fundingSource:
-      payload.fundingSource ?? DEFAULT_LEGACY_PURCHASE_FUNDING_SOURCE,
-    residualValue,
-    monthlyDepreciation,
-    isActive,
-    status: isActive ? "using" : "disposed",
-  };
-}
-
-async function nextEquipmentCode() {
-  const records = await Equipment.find({ code: /^TS-\d+$/ })
-    .select("code")
-    .lean();
-  const max = records.reduce((current, record) => {
-    const number = Number(String(record.code).replace("TS-", ""));
-    return Number.isFinite(number) ? Math.max(current, number) : current;
-  }, 0);
-  return `TS-${String(max + 1).padStart(3, "0")}`;
 }
 
 async function purchasePayload(payload: PurchaseInput) {
@@ -890,7 +721,6 @@ export async function listResources(
     limit?: number;
     from?: string;
     to?: string;
-    includePersonalExpenses?: boolean;
     expenseLog?: boolean;
     financeSourceId?: string;
   } = {},
@@ -898,7 +728,7 @@ export async function listResources(
   await connectMongo();
   const model = resourceModels[resource];
   const filter: Record<string, unknown> = resource === "expenses"
-    ? { ...(options.includePersonalExpenses ? expenseLogFilter : businessExpenseFilter) }
+    ? { ...(options.expenseLog ? expenseLogFilter : businessExpenseFilter) }
     : {};
   if (resource === "expenses" && options.financeSourceId) filter.financeSourceId = options.financeSourceId;
   if (resource === "purchases" && (options.from || options.to)) {
@@ -1070,20 +900,6 @@ export async function createResource(
       await productPayload(payload as ProductInput, code),
     );
   }
-  if (resource === "batches") {
-    const code = await nextBatchCode();
-    const batch = await MilkBatch.create(
-      await batchPayload(payload as BatchInput, code),
-    );
-    await recalculateProductCosts();
-    return batch;
-  }
-  if (resource === "equipment") {
-    const code = await nextEquipmentCode();
-    return Equipment.create(
-      equipmentPayload(payload as EquipmentInput, code),
-    );
-  }
   if (resource === "ingredients") {
     return createIngredient(payload);
   }
@@ -1101,7 +917,6 @@ export async function updateResource(
   resource: ResourceName,
   id: string,
   payload: Record<string, unknown>,
-  includePersonalExpenses = false,
 ) {
   await connectMongo();
   if (resource === "purchases") {
@@ -1151,29 +966,6 @@ export async function updateResource(
     return Product.findByIdAndUpdate(
       id,
       await productPayload(payload as ProductInput, existing.code, id),
-      { returnDocument: "after", runValidators: true },
-    );
-  }
-  if (resource === "batches") {
-    const existing = await MilkBatch.findById(id).select("code").lean();
-    if (!existing) return null;
-    const batch = await MilkBatch.findByIdAndUpdate(
-      id,
-      await batchPayload(payload as BatchInput, existing.code, id),
-      { returnDocument: "after", runValidators: true },
-    );
-    await Promise.all([
-      recalculateProductCosts(),
-      recalculateComposedProductCosts(id),
-    ]);
-    return batch;
-  }
-  if (resource === "equipment") {
-    const existing = await Equipment.findById(id).select("code").lean();
-    if (!existing) return null;
-    return Equipment.findByIdAndUpdate(
-      id,
-      equipmentPayload(payload as EquipmentInput, existing.code),
       { returnDocument: "after", runValidators: true },
     );
   }
@@ -1234,7 +1026,7 @@ export async function updateResource(
   }
   if (resource === "expenses") {
     const filter = {
-      ...(includePersonalExpenses ? expenseLogFilter : businessExpenseFilter),
+      ...expenseLogFilter,
       _id: id,
     };
     const existing = await Expense.findOne(filter).lean();
@@ -1330,7 +1122,6 @@ export async function updateResource(
 export async function deleteResource(
   resource: ResourceName,
   id: string,
-  includePersonalExpenses = false,
 ) {
   await connectMongo();
   if (resource === "purchases") {
@@ -1354,7 +1145,7 @@ export async function deleteResource(
   }
   if (resource === "expenses") {
     const filter = {
-      ...(includePersonalExpenses ? expenseLogFilter : businessExpenseFilter),
+      ...expenseLogFilter,
       _id: id,
     };
     const expense = await Expense.findOne(filter).lean();
@@ -1368,23 +1159,6 @@ export async function deleteResource(
       throw new Error("Khoản chi đã nằm trong phiếu thanh toán.");
     }
     return Expense.findOneAndDelete({ ...filter, paymentId: null });
-  }
-  if (resource === "batches") {
-    const referencedProduct = await Product.findOne({
-      productMode: "composed",
-      $or: [{ milkBatchId: id }, { "toppingItems.batchId": id }],
-    })
-      .select("name")
-      .lean();
-    if (referencedProduct) {
-      throw new Error(
-        `Không thể xóa mẻ này vì sản phẩm “${referencedProduct.name}” đang sử dụng.`,
-      );
-    }
-    const deleted = await MilkBatch.findByIdAndDelete(id);
-    if (!deleted) return null;
-    await recalculateProductCosts();
-    return deleted;
   }
   const deleted = await resourceModels[resource].findByIdAndDelete(id);
   return deleted;

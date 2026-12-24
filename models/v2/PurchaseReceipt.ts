@@ -1,3 +1,4 @@
+import { operationCollections } from "@/lib/operation-collections";
 import mongoose, { Schema } from "mongoose";
 import {
   ActorSchema,
@@ -7,7 +8,6 @@ import {
   v2SchemaOptions,
   versionField,
   vndField,
-  V2_COLLECTIONS,
 } from "./helpers";
 
 export const PURCHASE_RECEIPT_STATUSES = ["draft", "posted", "voided"] as const;
@@ -100,7 +100,7 @@ const PurchaseReceiptSchema = new Schema(
     version: versionField,
     actor: { type: ActorSchema, required: true, immutable: true },
   },
-  v2SchemaOptions(V2_COLLECTIONS.purchaseReceipts),
+  v2SchemaOptions(operationCollections.purchaseReceipts),
 );
 
 PurchaseReceiptSchema.index(

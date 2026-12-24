@@ -1,5 +1,6 @@
 import { prefetchApiData } from "@/lib/api-client";
-import { expenseLogUrl } from "@/lib/finance";
+import { financeMonthRange } from "@/lib/finance";
+import { expenseMonthUrl } from "@/lib/expense-list";
 import { vietnamDateKey } from "@/lib/vietnam-date";
 
 /** Keep these keys identical to the initial queries used by each workspace. */
@@ -9,26 +10,18 @@ export function routeDataUrls(path: string, v2 = false, now = new Date()): strin
   const dashboard = `/api/reports/dashboard?from=${monthStart}&to=${date}`;
   switch (path) {
     case "/dashboard": return [dashboard];
-    case "/sales": return ["/api/sales?limit=50"];
+    case "/income": return [`/api/sales?limit=50&${new URLSearchParams(financeMonthRange(date.slice(0, 7)))}`];
     case "/products": return ["/api/product-onboarding"];
     case "/ingredients": return ["/api/ingredients?limit=500"];
     case "/purchases": return v2
       ? ["/api/v2/catalog/purchase-items", "/api/v2/purchase-receipts"]
       : [`/api/purchases?limit=500&from=${date}&to=${date}`, "/api/ingredients?limit=500"];
-    case "/costing": return ["/api/products?limit=500", "/api/batches?limit=500"];
-    case "/batches": return ["/api/batches?limit=500", "/api/ingredients?limit=500"];
-    case "/expenses": return [expenseLogUrl];
-    case "/equipment": return ["/api/equipment"];
+    case "/expenses": return [expenseMonthUrl(date.slice(0, 7))];
     case "/divestments": return ["/api/divestment-claims?v=0"];
-    case "/employees": return ["/api/v2/memberships"];
-    case "/reports": {
-      const from = new Date(now);
-      from.setUTCDate(from.getUTCDate() - 29);
-      return ["/api/v2/catalog/skus", `/api/v2/reports/revenue?from=${vietnamDateKey(from)}&to=${date}`];
-    }
-    case "/storefront/orders": return ["/api/v2/auth/me", "/api/storefront-admin/orders?"];
-    case "/storefront/products": return ["/api/v2/auth/me", "/api/storefront-admin/catalog"];
-    case "/storefront/settings": return ["/api/v2/auth/me", "/api/storefront-admin/settings"];
+    case "/reports": return [dashboard];
+    case "/storefront/orders": return ["/api/storefront-admin/orders?"];
+    case "/storefront/products": return ["/api/storefront-admin/catalog"];
+    case "/storefront/settings": return ["/api/storefront-admin/settings"];
     default: return [];
   }
 }

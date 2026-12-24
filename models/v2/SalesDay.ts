@@ -1,3 +1,4 @@
+import { operationCollections } from "@/lib/operation-collections";
 import mongoose, { Schema } from "mongoose";
 import {
   ActorSchema,
@@ -10,7 +11,6 @@ import {
   v2SchemaOptions,
   versionField,
   vndField,
-  V2_COLLECTIONS,
 } from "./helpers";
 
 export const SALES_DAY_STATUSES = ["draft", "closed", "reopened"] as const;
@@ -105,7 +105,6 @@ const SalesDayLineSchema = new Schema(
     },
     legacySource: { type: LegacySourceSchema },
     legacyFinancialSnapshot: { type: Schema.Types.Mixed },
-    legacyBatchSnapshot: { type: Schema.Types.Mixed },
     legacySplitProvenance: { type: Schema.Types.Mixed },
     note: { type: String, trim: true },
   },
@@ -183,7 +182,7 @@ const SalesDaySchema = new Schema(
     version: versionField,
     actor: { type: ActorSchema, required: true },
   },
-  v2SchemaOptions(V2_COLLECTIONS.salesDays),
+  v2SchemaOptions(operationCollections.salesDays),
 );
 
 SalesDaySchema.index(

@@ -1,9 +1,7 @@
 import type { Model } from "mongoose";
 import { Divestment } from "@/models/Divestment";
-import { Equipment } from "@/models/Equipment";
 import { Expense } from "@/models/Expense";
 import { Ingredient } from "@/models/Ingredient";
-import { MilkBatch } from "@/models/MilkBatch";
 import { Product } from "@/models/Product";
 import { Purchase } from "@/models/Purchase";
 import { ProductSize } from "@/models/Size";
@@ -19,8 +17,6 @@ export const resourceModels: Record<
   purchases: Purchase,
   expenses: Expense,
   divestments: Divestment,
-  equipment: Equipment,
-  batches: MilkBatch,
 } as unknown as Record<ResourceName, Model<Record<string, unknown>>>;
 
 export const resourceSearchFields: Record<ResourceName, string[]> = {
@@ -43,6 +39,4 @@ export const resourceSearchFields: Record<ResourceName, string[]> = {
     "provider",
   ],
   divestments: ["note"],
-  equipment: ["name", "code", "category", "fundingSource"],
-  batches: ["name", "code"],
 };

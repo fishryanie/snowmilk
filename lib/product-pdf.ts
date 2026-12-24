@@ -199,7 +199,7 @@ function rowValues(
     index: String(index + 1),
     code: record.code || "-",
     name: `${record.name || "-"}\n${record.groupName || (record.productMode === "recipe" ? "Luồng mới" : "Dữ liệu cũ")}`,
-    recipe: record.recipeName || record.recipeCode || "Mẻ sữa mới nhất",
+    recipe: record.recipeName || record.recipeCode || "Nguyên liệu trực tiếp",
     volume: `${formatNumber(Number(record.milkMl ?? 0))} ml`,
     sellingPrice: currency(Number(record.sellingPrice ?? 0)),
     sterilizationCost: currency(sterilizationCost),

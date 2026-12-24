@@ -35,8 +35,7 @@ cp .env.example .env.local
 bun run dev
 ```
 
-Mở [http://localhost:3001](http://localhost:3001). Nếu đổi cổng dev, cập nhật
-`BETTER_AUTH_URL` tương ứng để đăng nhập không bị lỗi origin. Với môi trường production
+Mở [http://localhost:3001](http://localhost:3001). Với môi trường production
 hoặc khi cần đọc baseline thật, giữ nguyên cấu hình Atlas trong `.env.local`:
 
 ```env
@@ -69,6 +68,12 @@ bun run db:status
 bun run db:stop
 ```
 
+## Tên collection MongoDB
+
+Thông tin cửa hàng và điểm bán dùng `organizations` và `locations`.
+Với database còn tên `v2_*`, xem [hướng dẫn đổi tên và dọn collection trống](docs/database-design.md)
+trước khi triển khai. Phiên bản API vẫn giữ nguyên.
+
 ## Nâng cấp v2 an toàn
 
 Dry-run mặc định chỉ đọc Atlas và in nhận diện target đã che credential:
@@ -82,22 +87,14 @@ Không chạy `--apply` trước khi hoàn tất backup/restore thử, đối so
 target Atlas `snowmilk`, confirmation token và checksum mới nhất của chính
 dry-run đó. Xem [docs/v2-rollout.md](docs/v2-rollout.md).
 
-## Xác thực và phân quyền
+## Phạm vi truy cập
 
-Giữ `AUTH_ENFORCEMENT=disabled` trong lúc rollout dữ liệu để các màn hình
-legacy hiện tại không bị gián đoạn. Cờ này chỉ điều khiển proxy của phần legacy:
-mọi Route Handler `/api/v2/*` vẫn luôn yêu cầu session thật. Sau khi migration
-tạo organization, dùng bootstrap token một lần để tạo owner, xác minh đăng nhập
-và membership, rồi bật `AUTH_ENFORCEMENT=enabled`. Owner, staff và viewer đều
-được kiểm tra lại tại Route Handler/DAL, không chỉ ẩn nút trên giao diện.
+Ứng dụng mở trực tiếp các trang và API quản trị. Bất kỳ ai truy cập được máy chủ
+đều có thể xem và sửa dữ liệu, gồm sổ cá nhân, đơn hàng và hội thoại Zalo.
+Chỉ chia sẻ địa chỉ quản trị trong phạm vi tin cậy.
 
-`V2_OPERATIONS_ENABLED` cũng mặc định là `disabled`; chỉ bật cùng
-`AUTH_ENFORCEMENT` trong maintenance window sau migration và trước khi bắt đầu
-ghi nhận nghiệp vụ v2. `/sales` luôn dùng form chốt tiền đơn giản: ngày, tiền mặt và chuyển khoản; không nhập sản lượng SKU.
-
-**Tài chính → Quản lý thu chi** dùng tài khoản chủ tiệm cho sổ cá nhân và gia đình
-trên môi trường triển khai, kể cả khi proxy legacy chưa bật. Chế độ phát triển
-trên localhost với MongoDB local cho phép kiểm thử sổ bằng dữ liệu mẫu.
+`V2_OPERATIONS_ENABLED` mặc định là `disabled`. Bật sau khi migration và đối soát
+dữ liệu v2. Cả hai chế độ đều dùng danh sách thu nhập tại `/income`.
 
 ## Phân tích và import Excel
 
@@ -160,14 +157,13 @@ docs/                   phân tích, schema, business rules, đối chiếu
 ## Các route
 
 - `/dashboard`
-- `/sales`
-- `/reports`
+- `/income` (đường dẫn cũ `/sales` tự chuyển sang đây)
+- `/reports` chuyển về `/dashboard`
 - `/purchases`
 - `/expenses`
 - `/products`
 - `/ingredients`
-- `/costing`
-- `/equipment`
+- `/equipment` và `/finance` chuyển về `/expenses`
 - `/import`
 - `/storefront/orders` — đơn hàng đặt qua app, bill chuyển khoản và trạng thái giao hàng.
 - `/storefront/products` — thêm, sửa, xóa món, ảnh, giá, topping và trạng thái bán online.
@@ -179,7 +175,7 @@ Mở nhóm **Cửa hàng online** trên menu để vào **Đơn hàng online**, 
 và **Shop & QR chuyển khoản**. Menu trên app dùng `storefront_products`, cài đặt
 dùng `storefront_settings`, đơn dùng `storefront_orders` trong cùng database và
 `STOREFRONT_STORE_ID` với app đặt món. Danh mục `/products` tiếp tục dùng cho
-công thức/giá vốn. Đơn online chưa tự cộng vào phiếu chốt ngày.
+công thức/giá vốn. Đơn online không tự cộng vào doanh thu.
 
 Thiết lập một lần trên server có cấu hình MongoDB đúng của tiệm:
 
@@ -187,43 +183,23 @@ Thiết lập một lần trên server có cấu hình MongoDB đúng của ti�
 bun --env-file=.env.local scripts/setup-online-admin.ts
 ```
 
-Script chuẩn bị tổ chức/điểm bán nếu còn thiếu và ghi cấu hình cửa hàng, secret
-đăng nhập và mã thiết lập vào `.env.local`; không chuyển đổi kho/doanh thu.
-Khởi động lại server rồi vào `/sign-in/storefront-setup`, nhập tên, email,
-mật khẩu và mã `AUTH_BOOTSTRAP_TOKEN` lấy tại server để tạo chủ quán đầu tiên.
-Nếu đã có owner, dùng tài khoản hiện tại; không tạo lại. Xóa mã bootstrap khỏi
-môi trường server sau khi thiết lập. Khi deploy, cấu hình các biến tương ứng
-trên server và `BETTER_AUTH_URL` theo domain admin.
+Script chuẩn bị tổ chức và điểm bán nếu còn thiếu, rồi lưu `STOREFRONT_STORE_ID`
+và `STOREFRONT_ORGANIZATION_ID` vào `.env.local`. Khởi động lại server để áp dụng.
+API v2 chọn điểm bán mặc định đang hoạt động của tổ chức đã cấu hình. Có thể
+chọn điểm bán khác cùng tổ chức bằng header `x-location-id`.
 
-### Chi phí cố định
+### Chi phí
 
-Tại **Chi phí → Chi phí cố định**, nhập khoản chi, số tiền, đối tượng
-và ngày ghi đầu tiên. Chọn **Chi phí cơ sở vật chất** cho các khoản như tiền thuê mặt bằng.
-Khoản chi được ghi hằng tháng ở trạng thái **Chưa thanh toán**.
-Nếu tháng ngắn hơn ngày đã chọn, hệ thống ghi vào ngày cuối tháng.
+Phiếu nhập hàng được lưu riêng trong `purchases`. Chi phí và cơ sở vật chất dùng chung `expenses`,
+phân loại qua `financeSourceId`. Khi nâng cấp từ bản cũ, xem [hướng dẫn chuyển tài sản](docs/database-design.md#expenses).
+Các lịch chi phí cố định đã có vẫn ghi khoản chi hằng tháng ở trạng thái **Chưa thanh toán**.
 
 Đặt `CRON_SECRET` trong môi trường Production trước khi deploy Vercel. Lịch
 trong `vercel.json` chạy hằng ngày theo giờ Việt Nam kể cả khi trang đang đóng.
 Lịch sẽ ghi bù các kỳ đến hạn nếu lần chạy trước bị bỏ lỡ.
 
-### Đăng nhập sau khi deploy Vercel
+### Xử lý đơn và hình ảnh
 
-Nếu thấy **“Địa chỉ admin chưa khớp cấu hình đăng nhập trên server.”**, kiểm tra
-**Project → Settings → Environment Variables**. Đặt `BETTER_AUTH_URL` theo origin
-admin thực tế, ví dụ `https://admin.example.com` hoặc `https://ten-project.vercel.app`,
-không thêm `/sign-in`, không giữ `http://localhost:3001` của máy dev. Chọn đúng
-môi trường **Production** hoặc **Preview**, rồi **Redeploy** để áp dụng.
-
-Khi không đặt `BETTER_AUTH_URL`, app dùng domain production của Vercel cho bản
-Production, hoặc URL nhánh/deployment cho Preview. Các URL nhánh và deployment
-do Vercel cung cấp được thêm vào danh sách origin đăng nhập và quản trị cửa hàng;
-không cho phép chung mọi domain `*.vercel.app`. Domain riêng cần khai báo qua
-`BETTER_AUTH_URL`. `localhost:3001` chỉ là mặc định khi chạy ngoài production.
-Giữ `BETTER_AUTH_SECRET` ổn định trên server để phiên đăng nhập dùng được giữa
-các instance.
-
-API cửa hàng luôn yêu cầu phiên đăng nhập thật và đúng tổ chức, kể cả khi
-auth legacy đang tắt. Owner quản lý món/QR; staff xử lý đơn; viewer chỉ xem.
 Ảnh upload nhận JPG/PNG/WebP tối đa 1,4 MB; bấm **Lưu** sau khi chọn ảnh.
 Xóa món yêu cầu phiên bản mới nhất để tránh xóa từ danh sách cũ sau khi món được sửa. Các đơn đã đặt giữ nguyên tên, giá và topping kể cả khi món bị xóa.
 Đơn được lọc trên server theo số điện thoại/trạng thái, phân trang 50 đơn,
@@ -234,16 +210,19 @@ và xác nhận tiền. Chưa có QR vẫn nhận COD, còn đơn chuyển kho�
 ## Quy tắc quan trọng
 
 - Một product–size là một product riêng.
-- `/sales` mở modal gồm ngày, tiền mặt và chuyển khoản; lịch sử có thêm cột Tổng tiền được cộng trực tiếp khi render ở frontend.
-  Collection `sales` có unique index theo ngày, không lưu tổng tiền hay cost ước tính.
-- Giá và cost được snapshot tại thời điểm bán.
-- Doanh thu toàn app là tổng các business line cấp lá; không thêm field cứng
-  theo món mới.
+- **Thu nhập** (`/income`) nhận nhiều khoản trong ngày. Mỗi khoản có ngày, loại, tiền mặt và chuyển khoản.
+  Dùng **Thêm loại** ở cuối danh sách để tạo và chọn ngay loại mới.
+  Bán sữa và Tiền share mặt bằng buổi chiều thuộc tiệm. Lương Eboost thuộc cá nhân.
+- Tổng quan cộng tiền mặt và chuyển khoản của tất cả các dòng trong kỳ trong `revenueentries`.
+  Số dư tiền bán sữa và gợi ý rút vốn chỉ tính loại Bán sữa.
+- Khi chuyển DB cũ, chạy `bun scripts/migrate-revenue.ts --salary=transfer` để xem trước và thêm `--apply` để ghi.
+  Dùng `--salary=cash` nếu lương Eboost đã nhận bằng tiền mặt. Script giữ nguyên `sales` và `revenues`,
+  giữ mã giao dịch và bỏ qua các mã đã chuyển. Nếu có khoản thu cũ khác cần xác định loại, script dừng trước khi ghi.
 - VND luôn là integer; số lượng/cost rate dùng Decimal128. Thiếu cost phải hiển
   thị thiếu dữ liệu, không mặc định thành 0 để tạo lợi nhuận giả.
 - Không quản lý tồn kho, kiểm kho, lô kho hay giới hạn số lượng còn bán online.
   Số lượng nhập hàng, quy cách và tính giá vốn vẫn được lưu đầy đủ.
-- Import giữ `sourceSheet`, `sourceRow`, `legacyId` cho danh mục/nhập hàng; bán hàng được gom theo ngày và chỉ lưu hai khoản tiền. Bản chốt đã tồn tại không bị workbook ghi đè.
+- Import giữ `sourceSheet`, `sourceRow`, `legacyId` cho danh mục/nhập hàng; doanh thu từ Excel được gom theo ngày vào loại Bán sữa. Ngày đã có khoản Bán sữa sẽ được bỏ qua.
 - Số lượng mua và công thức được tự quy đổi về cùng đơn vị cost trước khi
   cộng hoặc tính giá vốn; đổi `gram` ↔ `kg` sẽ chuẩn hóa lịch sử mua và tính
   lại sản phẩm liên quan. Xem `docs/excel-analysis.md` và
@@ -263,9 +242,7 @@ collection `zalo_bot_messages` trong database hiện có. Bản ghi có mã bot,
 hội thoại, người gửi, nội dung/media và thời gian; retry cùng tin nhắn không
 tạo bản ghi trùng. Không trả 2xx cho tin nhắn nếu chưa lưu được vào MongoDB.
 Mở `/zalo` để xem lịch sử theo từng khách, tải tin cũ hơn và trả lời thủ công.
-Hộp thư cần session quản trị thật, kể cả khi auth legacy đang tắt. Viewer chỉ
-xem; staff/owner có thể gửi tin và tiếp quản; chỉ owner được sửa cấu hình bot.
-API luôn kiểm tra đúng tổ chức và origin cho các thao tác ghi.
+Các thao tác ghi của Zalo và cửa hàng online kiểm tra origin của trình duyệt.
 
 Mở `/zalo/settings` để bật/tắt bot, sửa lời chào, menu số, từ khóa, câu trả lời
 và thử nội dung ngay trên màn hình. Mặc định bot dùng menu số + từ khóa với
@@ -280,8 +257,7 @@ Mỗi quy tắc có thể đính kèm một ảnh JPG/PNG/WebP tối đa 2 MB. T
 kèm ảnh rồi **Lưu cấu hình**. Khi khách nhập số hoặc từ khóa phù hợp, bot
 dùng `sendPhoto` để gửi ảnh trực tiếp cùng caption; có thể để caption trống.
 Ảnh được kiểm tra định dạng/pixel, xoay đúng hướng, loại metadata và lưu thành
-JPEG công khai dưới `/api/zalo/media/<hash>` để Zalo tải được. Upload cần quyền
-owner; nội dung chat và API cấu hình vẫn yêu cầu đăng nhập. Thay ảnh tạo URL
+JPEG công khai dưới `/api/zalo/media/<hash>` để Zalo tải được. Thay ảnh tạo URL
 mới, giữ ảnh cũ trong lịch sử, và không tự gửi tin cho các khách đã chat trước đó.
 
 Ảnh menu ban đầu được lưu nguyên bản tại `src/assets/zalo/menu-v1.png`,
@@ -294,10 +270,6 @@ bại/chưa rõ kết quả. Webhook trùng và thao tác gửi lại cùng mã 
 trùng. Khi mất phản hồi từ Zalo, hệ thống giữ trạng thái chưa rõ kết quả và
 không tự gửi lại. Không có API tải toàn bộ lịch sử cũ chưa lưu hoặc bảo đảm
 thu thập tin được gửi trực tiếp từ một hệ thống khác.
-
-Trên Vercel, đặt `BETTER_AUTH_URL=https://cms.caitiemsua.com` để đăng nhập
-và các thao tác quản trị dùng đúng origin của CMS. Không thay auth secret
-production mỗi lần deploy.
 
 Kiểm tra cấu hình và đăng ký sau khi endpoint đã deploy (script không in secret):
 
@@ -324,11 +296,17 @@ bun scripts/preview-zalo-ui.ts
 Bản xem thử ở `http://127.0.0.1:3013/zalo` chỉ dùng dữ liệu giả lập trong bộ
 nhớ, không kết nối MongoDB và không gửi tin Zalo thật.
 
-## DeepSeek: nhập hàng từ ảnh bill
+## Nhập hàng từ ảnh bill
 
-Mobile gọi `POST /api/purchases/scan` với `{ imageBase64 }` (JPEG, tối đa 4 triệu ký tự base64). Server đọc danh mục thật, gọi DeepSeek `deepseek-flash` với ảnh và JSON output, kiểm tra kết quả và trả bản nháp. Các trường không đọc được giữ `null`; ngày không hợp lệ không tự đổi thành hôm nay. Ảnh chỉ dùng cho yêu cầu đọc, không lưu ảnh trong MongoDB. API có giới hạn 6 lần/phút và 30 lần/giờ toàn máy chủ để giới hạn chi phí cả khi AUTH_ENFORCEMENT legacy chưa bật. Khi bật auth, proxy áp quyền `purchases:write` cho cả hai endpoint.
+Bạn có thể sao chép ảnh bill rồi vào **Nhập hàng** và bấm **Dán ảnh** hoặc nhấn **Ctrl+V** (Mac dùng **⌘V**) ngoài ô nhập liệu. Nút **Dán ảnh** có thể yêu cầu quyền đọc bộ nhớ tạm. Phím tắt vẫn dùng được nếu trình duyệt không cấp quyền cho nút này.
 
-`POST /api/purchases/import-receipt` nhận `{ receiptId, lines }`, `lines` theo validator phiếu nhập hiện có. Lưu cả bill và cập nhật danh mục/giá vốn trong một transaction; lỗi hoàn tác tất cả. Dấu vân tay JPEG là idempotency key: gửi lại dữ liệu giống nhau trả các ID đã lưu; dữ liệu khác với ảnh đã lưu trả 409. Hai dòng tạo cùng hàng mới/quy cách tái sử dụng một hàng trong danh mục. Dấu vân tay chỉ nhận diện cùng ảnh; chụp lại bill bằng ảnh khác cần người dùng kiểm tra lịch sử.
+Trên web, vào **Nhập hàng → Nhập từ ảnh bill**, chọn ảnh JPG, PNG hoặc WebP tối đa 15 MB. Kiểm tra ngày, nguồn tiền, các dòng hàng rồi bấm **Nhập … dòng hàng** để lưu cả bill. Mặc định dùng tiền bán hàng. Các dòng chưa khớp danh mục sẽ tạo hàng mới khi lưu. Bấm **Sửa** để đổi sang hàng đã có hoặc chỉnh quy cách, số lượng và thành tiền.
+
+Web đọc ảnh bằng Tesseract tiếng Việt ngay trên trình duyệt, phù hợp với bill in có cột số lượng và thành tiền. Cần HTTPS hoặc localhost để tính SHA-256 trên tệp gốc và phát hiện tải lại cùng ảnh. Chạy `bun run dev` hoặc `bun run build` để chuẩn bị tài nguyên OCR từ `node_modules` vào `public/receipt-ocr`. Không cần khóa API để đọc tại chỗ. Khi máy chủ có `DEEPSEEK_API_KEY`, web có thêm lựa chọn gửi ảnh và danh mục đến DeepSeek để đọc lại sau khi người dùng xác nhận.
+
+Mobile gọi `POST /api/purchases/scan` với `{ imageBase64 }` (JPEG, tối đa 4 triệu ký tự base64). Server đọc danh mục thật, gọi DeepSeek `deepseek-flash` với ảnh và JSON output, kiểm tra kết quả và trả bản nháp. Các trường không đọc được giữ `null`; ngày không hợp lệ không tự đổi thành hôm nay. Ảnh chỉ dùng cho yêu cầu đọc, không lưu ảnh trong MongoDB. API có giới hạn 6 lần/phút và 30 lần/giờ toàn máy chủ để giới hạn chi phí.
+
+`POST /api/purchases/import-receipt` nhận `{ receiptId, lines }`, `lines` theo validator phiếu nhập hiện có. Lưu cả bill và cập nhật danh mục/giá vốn trong một transaction; lỗi hoàn tác tất cả. Dấu vân tay tệp ảnh là idempotency key: gửi lại dữ liệu giống nhau trả các ID đã lưu; dữ liệu khác với ảnh đã lưu trả 409. Hai dòng tạo cùng hàng mới/quy cách tái sử dụng một hàng trong danh mục. Dấu vân tay chỉ nhận diện cùng ảnh; chụp lại bill bằng ảnh khác cần người dùng kiểm tra lịch sử.
 
 Cấu hình trên máy chủ (không đưa vào biến NEXT_PUBLIC_/EXPO_PUBLIC_):
 
@@ -343,5 +321,5 @@ Test transaction dùng MongoDB replica set tạm, bind `127.0.0.1:27029`, tên r
 
 ```sh
 RECEIPT_TEST_MONGODB_URI='mongodb://127.0.0.1:27029/?replicaSet=receipt-test' bun test services/receipt-import.integration.test.ts
-bun test lib/receipt.test.ts lib/validators/resources.test.ts lib/vietnam-date.test.ts
+bun test lib/receipt.test.ts lib/receipt-draft.test.ts lib/validators/resources.test.ts lib/vietnam-date.test.ts
 ```

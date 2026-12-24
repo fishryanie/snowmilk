@@ -1,38 +1,32 @@
 # Thiết kế MongoDB
 
-> Phần mô tả bên dưới là schema legacy v1 và được giữ để tra cứu dữ liệu cũ.
-> Schema vận hành Bếp Nhà Nè v2 nằm trong `models/v2/`, dùng các collection
-> `v2_*`, sổ doanh thu/kho append-only, recipe version bất biến và tenant theo
-> organization/location. Migration v2 chỉ lấy baseline từ Atlas `snowmilk`
-> qua `.env.local`; database local chỉ dùng trên bản restore để test.
+Thông tin cửa hàng nằm trong `organizations` và điểm bán trong `locations`.
+`STOREFRONT_ORGANIZATION_ID` và `locations.organizationId` cùng tham chiếu
+`organizations._id`. Đổi tên collection giữ nguyên các mã này.
+
+Các model của API `/api/v2` dùng tên nghiệp vụ trong
+[`lib/operation-collections.ts`](../lib/operation-collections.ts).
+Khi `V2_OPERATIONS_ENABLED` tắt, việc nạp model không tự tạo collection hoặc
+chỉ mục. `catalog_recipes` và `sales_revenue_entries` dành cho công thức có
+phiên bản và bút toán chốt ngày. Chúng tách biệt với nguồn công thức cũ
+`recipes` và sổ thu hiện tại `revenueentries`.
+
+### Dọn collection trên database chưa bật module vận hành
+
+Dùng `bun scripts/cleanup-collections.ts` để xem trước. Dừng các tiến trình
+dùng tên cũ trước khi chạy với `--apply --confirm=snowmilk`. Lệnh sao lưu
+bản ghi, chỉ mục và tùy chọn của các collection liên quan thành từng tệp BSON
+trong `backups/collections-*`. Lệnh đổi tên `v2_organizations` và `v2_locations`
+và chỉ xóa các collection trống trong danh sách cho phép. Nếu trùng tên đích
+hoặc có dữ liệu trong nhóm dự kiến xóa, lệnh dừng. Các thao tác thực hiện
+từng collection, có thể chạy lại sau khi xử lý xung đột. Khi cần khôi phục,
+đọc từng tệp bằng `BSON.deserialize` để lấy `records`, `indexes` và `options`.
 
 ## Mô hình vận hành được chuẩn hóa
 
-Luồng sản xuất thực tế được tách thành ba lớp, không tạo lại nguyên liệu hoặc
-công thức trong từng sản phẩm bán:
-
-1. `ingredients` là hàng mua vào. Ví dụ một túi trân châu có
-   `purchaseUnit=túi`, `packageQuantity=1`, `costUnit=kg`; mua một túi 1 kg giá
-   28.000 đ. Định lượng khi nấu có thể nhập 60 g, server tự quy đổi g ↔ kg.
-2. `milkbatches` là mẻ chuẩn bị dùng lại, gồm `batchType=milk_base|topping`,
-   sản lượng thực tế (`outputQuantity`, `outputUnit`) và giá vốn chuẩn hóa theo
-   `ml` hoặc `g`. Ví dụ Sữa Tuyết cho ra 6 lít; trân châu đường đen cho ra 75 g
-   từ 60 g trân châu và 15 g đường.
-3. `products` là SKU bán ra. Mỗi SKU tham chiếu một mẻ nền sữa và 0-n mẻ
-   topping, chỉ lưu lượng tiêu thụ cho một sản phẩm. Size M/L là hai SKU có số
-   ml nền sữa khác nhau nhưng có thể cùng dùng 10 g topping.
-
-Các snapshot tên, mã, đơn giá và thành tiền vẫn được lưu trong mẻ/sản phẩm để
-báo cáo lịch sử ổn định. Khi giá vốn một mẻ thay đổi, các SKU `composed` đang
-tham chiếu mẻ đó được tính lại. Không cho xóa mẻ khi còn sản phẩm sử dụng.
-
-Đích đến của schema v2 vẫn là `InventoryItem` với loại `raw_material`,
-`packaging`, `semi_finished`, `finished_good`. Tuy nhiên quan hệ hiện tại giữa
-`Recipe`/`RecipeVersion` và `Sku` đang bắt buộc SKU nên chưa biểu diễn đúng mẻ
-bán thành phẩm. Trước khi chuyển hẳn sang v2, recipe sản xuất phải cho phép
-`skuId` rỗng khi output là `semi_finished`; chỉ recipe lắp ráp thành phẩm mới
-gắn SKU. Bản cập nhật legacy hiện tại là lớp tương thích cho đúng vận hành và
-giữ nguyên dữ liệu cũ trong thời gian migration.
+Hàng mua được lưu trong `ingredients`. Mỗi sản phẩm lưu định lượng nguyên liệu,
+topping và bao bì cho một phần. Máy chủ quy đổi đơn vị theo đơn giá của từng
+nguyên liệu và lưu thành tiền tại thời điểm cập nhật sản phẩm.
 
 ## Collections
 
@@ -40,8 +34,9 @@ giữ nguyên dữ liệu cũ trong thời gian migration.
 
 Một document cho mỗi biến thể sản phẩm–size vì workbook có mã độc lập (`M-OREO`, `L-OREO`) và giá bán/cost khác nhau.
 
-Sản phẩm mới dùng `productMode=composed`, `milkBatchId`, `milkMl` và
-`toppingItems[]` (`batchId`, `quantity`, `unit`, snapshot cost). Các trường
+Sản phẩm mới dùng `productMode=composed`. Mỗi dòng `ingredientItems[]` lưu
+`ingredientId`, `quantity`, `unit`, `unitCost`, `costUnit` và `amount`. Phần
+`extraCost` là chi phí khác cho một phần. Các trường
 `toppingIngredientId`, `sizeId`, `recipeId` chỉ còn để đọc dữ liệu legacy. Mỗi
 size vẫn là một document/SKU riêng vì có mã, lượng sữa và giá bán khác nhau.
 
@@ -57,36 +52,26 @@ size vẫn là một document/SKU riêng vì có mã, lượng sữa và giá b�
 
 Ánh xạ sheet `Nhập hàng`: client gửi ngày, `ingredientId`, số gói, tổng tiền thực trả, `fundingSource`, nhà cung cấp và ghi chú. Với hàng hóa sữa tươi tính theo lít, phiếu nhập còn lưu số lít thuê/tự tiệt trùng, đơn giá, bên nhận, chi phí dịch vụ, `inventoryCostAmount`, `landedUnitCost` và liên kết `sterilizationExpenseId`. `fundingSource` nhận `sales_revenue`, `owner_capital`, `loan` hoặc `other`; dữ liệu cũ và dữ liệu nhập từ Excel mặc định là `owner_capital`. API chụp tên/mã/nhóm/quy cách từ `ingredients`, tự tính lượng quy đổi và giá thực tế mỗi gói, rồi tính lại `ingredients.averageUnitCost` từ giá trị tồn kho đã gồm chi phí tiệt trùng.
 
-### `milkbatches`
+### `revenueentries`
 
-Tên collection được giữ để tương thích nhưng nghiệp vụ là **mẻ chuẩn bị**.
-`batchType` phân biệt `milk_base` và `topping`. `outputQuantity`/`outputUnit`
-lưu sản lượng thu được; `outputBaseQuantity`, `outputBaseUnit` và
-`costPerBaseUnit` chuẩn hóa về ml hoặc g. Mỗi dòng `ingredients[]` lưu cả đơn vị
-định lượng (`unit`) và đơn vị giá vốn (`costUnit`) để quy đổi chính xác. Các
-trường `actualLiters`, `costPerLiter`, `costPerMl` được duy trì cho mẻ sữa cũ.
+Mỗi khoản thu lưu ngày theo giờ Việt Nam, nguồn thu, phạm vi, tiền mặt và chuyển khoản. Lịch cộng các khoản theo ngày và nguồn đã lọc.
 
-### `sales`
-
-Một document cho mỗi ngày Việt Nam, chỉ có `_id`, `saleDate`, `cashReceived` và `bankTransferReceived`. `saleDate` là đầu ngày tại múi giờ Việt Nam và có unique index. Không lưu timestamps, bản sao tổng doanh thu, sản phẩm/mẻ, ghi chú hay các phép tính giá vốn/lợi nhuận. API lịch sử chỉ trả ba trường nghiệp vụ, mặc định 50 dòng, cursor theo ngày.
-
-### `equipment`
-
-Ánh xạ sheet `Đầu tư & Tài sản`: vốn đầu tư, `fundingSource`, giá trị còn lại, thời gian sử dụng, khấu hao tháng và trạng thái. Tài sản cũ không có nguồn tiền được coi là `owner_capital`.
+API `/api/sales` hiện đọc và ghi `revenueentries`. Bản ứng dụng cũ có thể
+vẫn ghi vào `sales`. Trước khi ngừng dùng sổ cũ, kiểm tra các máy chủ đang
+nhận yêu cầu, đối chiếu theo `_id`, ngày Việt Nam, tiền mặt và chuyển khoản.
+Không cộng trực tiếp cả hai sổ vì các khoản đã chuyển giữ nguyên `_id`.
 
 ### Nguồn thu và nhóm chi
 
-`financesources` lưu mã nguồn, tên, chiều giao dịch (`income` hoặc `expense`) và phạm vi (`business` hoặc `personal`). Chỉ chủ tiệm được thêm nguồn. Mỗi tên sau khi chuẩn hóa là duy nhất trong cùng chiều giao dịch. Máy chủ kiểm tra chiều và lấy phạm vi từ nguồn khi ghi. Quyền xem sổ cá nhân áp dụng cho cả tên nguồn, từng giao dịch, tổng và biểu đồ.
+`financesources` lưu mã nguồn, tên, chiều giao dịch (`income` hoặc `expense`) và phạm vi (`business` hoặc `personal`). Mỗi tên sau khi chuẩn hóa là duy nhất trong cùng chiều giao dịch. Máy chủ kiểm tra chiều và lấy phạm vi từ nguồn khi ghi. Các nguồn cá nhân và kinh doanh đều xuất hiện trong sổ và biểu đồ.
 
-Trên dashboard, chủ tiệm chọn nguồn thu làm mốc 100% cho từng nhóm chi. `PATCH /api/finance/sources` nhận `expenseId` và `incomeId`, kiểm tra hai nguồn cùng phạm vi rồi lưu `comparisonIncomeId` trên nhóm chi. Giá trị `null` chọn tổng thu trong phạm vi đó. Khi chưa có trường này, nhóm nhập hàng bán sữa dùng doanh thu tiệm sữa, các nhóm còn lại dùng tổng thu cùng phạm vi. Dashboard tính lại tỷ lệ theo kỳ đã chọn và giữ nguyên các chứng từ. Người xem chỉ lưu lựa chọn riêng trong trình duyệt.
+Trên dashboard, chọn nguồn thu làm mốc 100% cho từng nhóm chi. `PATCH /api/finance/sources` nhận `expenseId` và `incomeId`, kiểm tra hai nguồn cùng phạm vi rồi lưu `comparisonIncomeId` trên nhóm chi. Giá trị `null` chọn tổng thu trong phạm vi đó. Khi chưa có trường này, nhóm nhập hàng bán sữa dùng doanh thu tiệm sữa, các nhóm còn lại dùng tổng thu cùng phạm vi. Dashboard tính lại tỷ lệ theo kỳ đã chọn và giữ nguyên các chứng từ.
 
 | Dữ liệu gốc | Chiều | Nguồn / nhóm |
 | --- | --- | --- |
-| `sales` | Thu | Tiệm sữa, tính từ tiền mặt và chuyển khoản |
-| `revenues` | Thu | Các nguồn doanh thu bổ sung, theo `financeSourceId` và `revenueDate` |
+| `revenueentries` | Thu | Tiền mặt và chuyển khoản theo `financeSourceId` và `saleDate` |
 | `purchases` | Chi | Nhập hàng bán sữa, theo `totalAmount` |
-| `equipment` | Chi | Cơ sở vật chất, theo `totalAmount` |
-| `expenses` | Chi | Theo `financeSourceId`, gồm cả vận hành tiệm, chi cá nhân và nhóm tự tạo |
+| `expenses` | Chi | Theo `financeSourceId`, gồm cơ sở vật chất, vận hành tiệm, chi cá nhân và nhóm tự tạo |
 | `fixedexpenses` | Lịch | Sinh khoản chi mang cùng mã nhóm khi đến hạn |
 
 `GET /api/reports/dashboard` cộng trực tiếp các chứng từ gốc. Mỗi nguồn có số khoản, số tiền và chuỗi theo ngày. Tổng chi phí tính theo ngày phát sinh. Dòng tiền tính theo ngày thực trả `paidAt`, mặc định dùng ngày phát sinh với khoản cũ đã trả. Tiệt trùng thuộc nhóm nhập hàng. Chỉ cộng tiền hàng trên phiếu và khoản dịch vụ một lần, không cộng lại `inventoryCostAmount` hay phiếu thanh toán. `fundingSource` cho biết tiền dùng để trả đến từ đâu và độc lập với nhóm chi. Tiền bán sữa lũy kế và chỉ số thu hồi vốn vẫn giới hạn trong hoạt động tiệm sữa.
@@ -95,7 +80,9 @@ Trước khi triển khai trên một cơ sở dữ liệu cũ, sao lưu bằng 
 
 ### `expenses`
 
-Chi phí ngoài nhập hàng/tài sản: điện, nước, mặt bằng, vận chuyển, marketing, sửa chữa hoặc khác. Mỗi chi phí ghi `paymentStatus` (`paid` hoặc `unpaid`) và `fundingSource`; bản ghi cũ không có trạng thái được coi là `paid`, không có nguồn tiền được coi là `owner_capital`. Chi phí tiệt trùng tự sinh từ phiếu nhập có `sourceType=purchase_sterilization`, `sourcePurchaseId`, `provider` và `accountingTreatment=inventory_cost`; nó là công nợ nhưng không được trừ thêm khỏi lợi nhuận sau khi đã đưa vào giá vốn mua hàng.
+Sổ chi phí chỉ đọc `expenses`. Cơ sở vật chất dùng `financeSourceId=facilities`. Tài sản nhập từ Excel hoặc chuyển từ `equipment` giữ mã và thông tin khấu hao trong `asset`. Phiếu thu hồi vốn vẫn tham chiếu cùng `_id`. Phiếu nhập hàng ở riêng trong `purchases`. Khoản dịch vụ tiệt trùng liên kết với phiếu nhập là một khoản chi riêng.
+
+Để chuyển dữ liệu cũ, sao lưu, dừng ghi từ phiên bản cũ rồi chạy thử `bun run db:merge-equipment`. Chạy `bun run db:merge-equipment --apply` trên replica set hoặc Atlas. Lệnh lưu bản sao BSON vào `backups/`, kiểm tra dữ liệu đã ghi rồi xóa đúng những dòng đã chuyển trong cùng giao dịch. Nếu có xung đột ID hoặc mã tài sản thì dừng.
 
 ### `expensepayments`
 
@@ -107,10 +94,10 @@ Lưu hash file, thời điểm import, tổng dòng hợp lệ/lỗi theo sheet.
 
 ## Chỉ mục
 
-- Unique: `products.code`, `productsizes.code`, `productsizes.name`, `ingredients.code`, `equipment.code`, `milkbatches.code`.
-- Unique: `sales.saleDate` (mỗi ngày một bản chốt).
+- Unique: `products.code`, `productsizes.code`, `productsizes.name`, `ingredients.code`, `expenses.asset.code` (sparse).
+- Sổ thu dùng chỉ mục `{ saleDate: -1, _id: -1 }` và cho phép nhiều khoản thu cùng ngày.
 - Sparse/index: `legacyId` trên các bản ghi có nguồn Excel.
-- Date index: `sales.saleDate`, `purchases.purchaseDate`, `expenses.expenseDate`.
+- Date index: `purchases.purchaseDate`, `expenses.expenseDate`.
 
 ## Truy vết legacy
 

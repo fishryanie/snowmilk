@@ -38,7 +38,6 @@ type LogicalLegacySalesDay = {
   payments: unknown;
   calculationVersion: unknown;
   legacyFinancialSnapshot: unknown;
-  legacyBatchSnapshot: unknown;
   revenueSplitSource: unknown;
   note: unknown;
   lines: unknown;
@@ -131,7 +130,6 @@ export function materializeLegacySalesDay(
       dataQuality: "legacy",
       legacySource: legacySource(legacySourceId),
       legacyFinancialSnapshot: rawSale.legacyFinancialSnapshot,
-      legacyBatchSnapshot: rawSale.legacyBatchSnapshot,
       legacySplitProvenance: rawSale.revenueSplitSource,
     };
   });

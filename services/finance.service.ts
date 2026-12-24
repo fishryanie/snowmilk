@@ -18,7 +18,6 @@ import type { financeBudgetSchema, financeFundMovementSchema, updateFinanceEntry
 import { vietnamDateKey, vietnamDayBoundary } from "@/lib/vietnam-date";
 import { expenseSourceId, type FinanceSource } from "@/lib/finance-sources";
 import { resolveFinanceSource } from "@/services/finance-source.service";
-import { Revenue, type RevenueDocument } from "@/models/Revenue";
 import { Expense } from "@/models/Expense";
 import { FinanceBudget } from "@/models/FinanceBudget";
 import { FinanceFund } from "@/models/FinanceFund";
@@ -31,7 +30,7 @@ type HouseholdExpense = {
   expenseDate: Date;
   financeScope: HouseholdScope;
   financeSourceId?: string;
-  category: string;
+  category?: string;
   description: string;
   amount: number;
   paymentStatus?: string | null;
@@ -47,7 +46,7 @@ function toExpenseEntry(record: HouseholdExpense): FinanceEntry {
     scope: record.financeScope,
     financeSourceId: expenseSourceId(record),
     direction: "expense",
-    category: record.category,
+    category: record.category ?? "Khác",
     description: record.description,
     amount: record.amount,
     paymentStatus: isExpensePaid(record) ? "paid" : "unpaid",
@@ -55,39 +54,21 @@ function toExpenseEntry(record: HouseholdExpense): FinanceEntry {
   };
 }
 
-function toRevenueEntry(record: RevenueDocument & { _id: unknown }): FinanceEntry {
-  return {
-    id: String(record._id),
-    date: vietnamDateKey(record.revenueDate),
-    scope: record.financeScope,
-    financeSourceId: record.financeSourceId,
-    direction: "income",
-    category: record.category,
-    description: record.description,
-    amount: record.amount,
-    paymentStatus: "paid",
-    note: record.note ?? "",
-  };
-}
-
 export async function listFinanceEntries(from: string, to: string, includeOutstanding = false): Promise<FinanceEntry[]> {
   await connectMongo();
   const range = { $gte: vietnamDayBoundary(from), $lte: vietnamDayBoundary(to, true) };
-  const [expenses, revenues] = await Promise.all([
-    Expense.find({
-      ...householdEntryFilter,
-      $or: [
-        { expenseDate: range }, { paidAt: range },
-        ...(includeOutstanding ? [
-          { expenseDate: { $lte: range.$lte }, paymentStatus: "unpaid" },
-          { expenseDate: { $lte: range.$lte }, paidAt: { $gt: range.$lte } },
-        ] : []),
-      ],
-    }).select("expenseDate paidAt financeScope financeSourceId category description amount paymentStatus note")
-      .lean<HouseholdExpense[]>(),
-    Revenue.find({ revenueDate: range }).lean(),
-  ]);
-  return [...expenses.map(toExpenseEntry), ...revenues.map(toRevenueEntry)]
+  const expenses = await Expense.find({
+    ...householdEntryFilter,
+    $or: [
+      { expenseDate: range }, { paidAt: range },
+      ...(includeOutstanding ? [
+        { expenseDate: { $lte: range.$lte }, paymentStatus: "unpaid" },
+        { expenseDate: { $lte: range.$lte }, paidAt: { $gt: range.$lte } },
+      ] : []),
+    ],
+  }).select("expenseDate paidAt financeScope financeSourceId category description amount paymentStatus note")
+    .lean<HouseholdExpense[]>();
+  return expenses.map(toExpenseEntry)
     .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 }
 
@@ -107,12 +88,6 @@ function expenseFields(entry: FinanceInput, scope: FinanceSource["scope"]) {
 export async function createFinanceEntry(entry: FinanceInput) {
   await connectMongo();
   const source = await resolveFinanceSource(entry.financeSourceId, entry.direction);
-  if (entry.direction === "income") {
-    const record = await Revenue.create({
-      ...entryFields(entry, source.scope), revenueDate: vietnamDayBoundary(entry.date),
-    });
-    return String(record._id);
-  }
   if (source.scope !== "personal") throw new DomainError("Ghi chi phí tiệm trong Sổ chi phí.");
   const record = await Expense.create(expenseFields(entry, source.scope));
   return String(record._id);
@@ -121,12 +96,6 @@ export async function createFinanceEntry(entry: FinanceInput) {
 export async function updateFinanceEntry(id: string, entry: FinanceInput) {
   await connectMongo();
   const source = await resolveFinanceSource(entry.financeSourceId, entry.direction);
-  if (entry.direction === "income") {
-    const result = await Revenue.updateOne({ _id: id }, {
-      $set: { ...entryFields(entry, source.scope), revenueDate: vietnamDayBoundary(entry.date) },
-    }, { runValidators: true });
-    return result.matchedCount > 0;
-  }
   if (source.scope !== "personal") throw new DomainError("Chuyển khoản chi sang tiệm trong Sổ chi phí.");
   const result = await Expense.updateOne({ ...householdEntryFilter, _id: id }, {
     $set: expenseFields(entry, source.scope),
@@ -137,8 +106,6 @@ export async function updateFinanceEntry(id: string, entry: FinanceInput) {
 
 export async function deleteFinanceEntry(id: string) {
   await connectMongo();
-  const receipt = await Revenue.deleteOne({ _id: id });
-  if (receipt.deletedCount) return true;
   const result = await Expense.deleteOne({ ...householdEntryFilter, _id: id });
   return result.deletedCount > 0;
 }

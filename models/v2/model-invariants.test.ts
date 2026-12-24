@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Types } from "mongoose";
+import { operationCollections } from "@/lib/operation-collections";
 import { Recipe } from "./Recipe";
 import { RecipeVersion } from "./RecipeVersion";
 import { RevenueEntry } from "./RevenueEntry";
@@ -42,8 +43,12 @@ function recipeVersion(status: "draft" | "released") {
 }
 
 describe("v2 model cross-domain invariants", () => {
-  test("uses a distinct stable recipe aggregate collection", () => {
-    expect(Recipe.collection.collectionName).toBe("v2_recipes");
+  test("keeps operational collections unversioned and separate from existing records", () => {
+    expect(Recipe.collection.collectionName).toBe("catalog_recipes");
+    expect(RevenueEntry.collection.collectionName).toBe("sales_revenue_entries");
+    const names = Object.values(operationCollections);
+    expect(new Set(names).size).toBe(names.length);
+    for (const name of names) expect(name).not.toMatch(/^v\d+_/);
   });
 
   test("only indexes recipe legacy identity when a legacy source exists", () => {

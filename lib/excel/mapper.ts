@@ -19,7 +19,6 @@ export type ParsedWorkbook = {
   ingredients: Record<string, unknown>[];
   products: Record<string, unknown>[];
   purchases: Record<string, unknown>[];
-  milkBatches: Record<string, unknown>[];
   sales: Record<string, unknown>[];
   issues: ImportIssue[];
   metrics: {
@@ -74,7 +73,6 @@ export function mapWorkbook(
   const ingredientSheet = workbook.getWorksheet("Hàng hóa");
   const productSheet = workbook.getWorksheet("Sản phẩm");
   const purchaseSheet = workbook.getWorksheet("Nhập hàng");
-  const batchSheet = workbook.getWorksheet("Mẻ sữa");
   const quickSaleSheet = workbook.getWorksheet("Bán nhanh");
   const saleDetailSheet = workbook.getWorksheet("Bán hàng");
 
@@ -84,7 +82,6 @@ export function mapWorkbook(
     ingredientSheet,
     productSheet,
     purchaseSheet,
-    batchSheet,
     quickSaleSheet,
     saleDetailSheet,
   ];
@@ -225,67 +222,12 @@ export function mapWorkbook(
     });
   }
 
-  const batchDetails = new Map<string, Record<string, unknown>[]>();
-  for (let rowNumber = 12; rowNumber <= 503; rowNumber += 1) {
-    const row = batchSheet!.getRow(rowNumber);
-    const batchName = textValue(row.getCell(19));
-    const ingredientName = textValue(row.getCell(21));
-    if (!batchName || !ingredientName) continue;
-    const item = {
-      ingredientName,
-      quantity: numberValue(row.getCell(22)),
-      unit: textValue(row.getCell(23)),
-      unitCost: numberValue(row.getCell(24)),
-      amount: numberValue(row.getCell(25)),
-      note: textValue(row.getCell(26)),
-    };
-    batchDetails.set(batchName, [...(batchDetails.get(batchName) ?? []), item]);
-  }
-
-  const milkBatches = [];
-  for (let rowNumber = 4; rowNumber <= 203; rowNumber += 1) {
-    const row = batchSheet!.getRow(rowNumber);
-    const code = textValue(row.getCell(2));
-    const name = textValue(row.getCell(3));
-    if (!code || !name) continue;
-    const cookedAt = dateValue(row.getCell(1));
-    if (!cookedAt) {
-      issues.push({
-        sheet: "Mẻ sữa",
-        row: rowNumber,
-        column: "A",
-        message: "Mẻ sữa chưa có ngày nấu; dữ liệu vẫn được giữ để truy vết.",
-        severity: "warning",
-      });
-    }
-    milkBatches.push({
-      code,
-      name,
-      cookedAt: cookedAt ?? undefined,
-      actualLiters: numberValue(row.getCell(4)),
-      cookingHours: numberValue(row.getCell(5)),
-      stoveKw: numberValue(row.getCell(6)),
-      electricityPrice: numberValue(row.getCell(7)),
-      otherElectricityCost: numberValue(row.getCell(8)),
-      waterCleaningCost: numberValue(row.getCell(9)),
-      ingredientCost: numberValue(row.getCell(10)),
-      electricityCost: numberValue(row.getCell(11)),
-      totalCost: numberValue(row.getCell(12)),
-      costPerLiter: numberValue(row.getCell(13)),
-      costPerMl: numberValue(row.getCell(14)),
-      ingredients: batchDetails.get(name) ?? [],
-      note: textValue(row.getCell(17)),
-      ...source("Mẻ sữa", rowNumber, `batch:${code}`),
-    });
-  }
-
   const productsByName = new Map(products.map((product) => [String(product.name), product]));
   const sales = [];
   for (let rowNumber = 4; rowNumber <= 103; rowNumber += 1) {
     const row = quickSaleSheet!.getRow(rowNumber);
     const saleDate = dateValue(row.getCell(1));
-    const batchName = textValue(row.getCell(2));
-    if (!saleDate || !batchName) continue;
+    if (!saleDate) continue;
     const detailStart = 4 + (rowNumber - 4) * 10;
     const items = [];
     for (let column = 4; column <= 13; column += 1) {
@@ -321,9 +263,6 @@ export function mapWorkbook(
     sales.push({
       saleDate,
       entryMode: "itemized",
-      batchName,
-      batchCode:
-        milkBatches.find((batch) => batch.name === batchName)?.code ?? "",
       paymentMethod: textValue(row.getCell(3)) || "Tiền mặt",
       ...totals,
       note: textValue(row.getCell(16)),
@@ -351,7 +290,6 @@ export function mapWorkbook(
     ingredients,
     products,
     purchases,
-    milkBatches,
     sales,
     issues,
     metrics,
@@ -365,7 +303,6 @@ export function importSummary(parsed: ParsedWorkbook) {
     ["Hàng hóa", parsed.ingredients.length],
     ["Sản phẩm", parsed.products.length],
     ["Nhập hàng", parsed.purchases.length],
-    ["Mẻ sữa", parsed.milkBatches.length],
     ["Bán nhanh", parsed.sales.length],
   ] as const;
   return {

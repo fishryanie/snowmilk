@@ -1,8 +1,6 @@
+import { operationCollections } from "@/lib/operation-collections";
 import { canonicalJson, sha256Canonical } from "./canonical";
-import {
-  LEGACY_SOURCE_COUNT_BASELINE,
-  V2_COLLECTIONS,
-} from "./constants";
+import { LEGACY_SOURCE_COUNT_BASELINE } from "./constants";
 
 export const LEGACY_SOURCE_POLICIES = [
   {
@@ -10,38 +8,32 @@ export const LEGACY_SOURCE_POLICIES = [
     collectionName: "products",
     disposition: "migrate",
     canonicalTargets: [
-      V2_COLLECTIONS.catalogProducts,
-      V2_COLLECTIONS.skus,
-      V2_COLLECTIONS.skuPrices,
+      operationCollections.catalogProducts,
+      operationCollections.skus,
+      operationCollections.skuPrices,
     ],
   },
   {
     key: "recipes",
     collectionName: "recipes",
     disposition: "migrate",
-    canonicalTargets: [V2_COLLECTIONS.recipes, V2_COLLECTIONS.recipeVersions],
+    canonicalTargets: [operationCollections.recipes, operationCollections.recipeVersions],
   },
   {
     key: "ingredients",
     collectionName: "ingredients",
     disposition: "migrate",
-    canonicalTargets: [V2_COLLECTIONS.inventoryItems],
+    canonicalTargets: [operationCollections.inventoryItems],
   },
   {
     key: "sales",
     collectionName: "sales",
     disposition: "migrate",
     canonicalTargets: [
-      V2_COLLECTIONS.salesDays,
-      V2_COLLECTIONS.revenueEntries,
-      V2_COLLECTIONS.dailyRevenueFacts,
+      operationCollections.salesDays,
+      operationCollections.revenueEntries,
+      operationCollections.dailyRevenueFacts,
     ],
-  },
-  {
-    key: "milkBatches",
-    collectionName: "milkbatches",
-    disposition: "preserve_read_only",
-    canonicalTargets: [],
   },
   {
     key: "purchases",

@@ -7,7 +7,6 @@ export type ProfitEstimateProduct = {
   ingredientItems?: Array<{
     ingredientCode?: string | null;
     itemName?: string | null;
-    batchName?: string | null;
   }> | null;
   sellingPrice?: number | null;
   fullCost?: number | null;
@@ -58,7 +57,6 @@ function productAliases(product: ProfitEstimateProduct) {
     .forEach(addName);
   for (const item of product.ingredientItems ?? []) {
     addName(item.itemName);
-    addName(item.batchName);
     const code = normalizedText(item.ingredientCode);
     if (code) codes.add(code);
   }

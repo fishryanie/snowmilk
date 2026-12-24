@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { EXPENSE_PAYMENT_STATUSES } from "@/lib/expense-payment-status";
-import { financeDirections, financeFundKinds, financeScopes, householdScopes } from "@/lib/finance";
+import { financeFundKinds, financeScopes, householdScopes } from "@/lib/finance";
 import { isVietnamDateKey, vietnamDateKey } from "@/lib/vietnam-date";
 
 const dateKey = z.string().refine(isVietnamDateKey);
@@ -13,7 +13,7 @@ export const financeRangeSchema = z.object({ from: dateKey, to: dateKey })
 const financeFields = {
   date: dateKey,
   paidDate: actualDate.optional(),
-  direction: z.enum(financeDirections),
+  direction: z.literal("expense"),
   financeSourceId: z.string().trim().min(1).max(64),
   category: z.string().trim().min(1).max(120),
   description: z.string().trim().min(1).max(500),
@@ -22,13 +22,7 @@ const financeFields = {
   note: z.string().trim().max(1000).optional().default(""),
 };
 
-export const createFinanceEntrySchema = z.strictObject(financeFields)
-  .refine((entry) => entry.direction !== "income" || (entry.paymentStatus === "paid" && !entry.paidDate), {
-    message: "Doanh thu được ghi theo ngày nhận tiền.", path: ["paymentStatus"],
-  })
-  .refine((entry) => entry.direction !== "income" || entry.date <= vietnamDateKey(new Date()), {
-    message: "Ngày nhận tiền không thể ở tương lai.", path: ["date"],
-  });
+export const createFinanceEntrySchema = z.strictObject(financeFields);
 
 export const updateFinanceEntrySchema = createFinanceEntrySchema;
 

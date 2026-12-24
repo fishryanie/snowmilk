@@ -46,12 +46,6 @@
 .storefront-workspace .ant-alert {
   overflow-wrap: anywhere;
 }
-.storefront-auth-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.storefront-auth-actions .ant-btn { white-space: normal; height: auto; min-height: var(--control-height); }
 @media (max-width: 767px) {
   .storefront-pagination { justify-content: space-between; gap: 6px; }
   .storefront-pagination .ant-btn { padding-inline: 8px; }
@@ -68,8 +62,6 @@
     flex: 1 1 100%;
     min-inline-size: 0;
   }
-  .storefront-auth-actions { margin-block-start: 8px; }
-  .storefront-auth-actions :is(a, .ant-btn) { width: 100%; }
   .storefront-toolbar > .ant-select {
     flex: 1;
   }

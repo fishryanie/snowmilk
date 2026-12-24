@@ -1,91 +1,76 @@
 import { apiError, apiSuccess } from "@/lib/api-response";
 import { connectMongo } from "@/lib/mongodb";
-import { parseSalesHistoryQuery, SalesHistoryQueryError } from "@/lib/sales-history";
+import { parseSalesHistoryQuery, salesHistoryPipeline, SalesHistoryQueryError, type DailyRevenue, type RevenueTotals } from "@/lib/sales-history";
 import { dailySaleSchema, updateDailySaleSchema } from "@/lib/validators/sales";
 import { vietnamDayBoundary } from "@/lib/vietnam-date";
-import { Sale } from "@/models/Sale";
+import { Revenue, type RevenueDocument } from "@/models/Revenue";
+import type { WithId } from "mongodb";
+import { listFinanceSources, resolveFinanceSource } from "@/services/finance-source.service";
+import { DomainError } from "@/services/v2/errors";
 
 export async function GET(request: Request) {
   try {
-    const { filter, limit } = parseSalesHistoryQuery(new URL(request.url).searchParams);
+    const query = parseSalesHistoryQuery(new URL(request.url).searchParams);
     await connectMongo();
-    const rows = await Sale.find(filter)
-      .select("saleDate cashReceived bankTransferReceived")
-      .sort({ saleDate: -1 })
-      .limit(limit + 1)
-      .lean();
-    const history = rows.slice(0, limit);
-    return apiSuccess({
-      history,
-      nextCursor: rows.length > limit ? history.at(-1)!.saleDate.toISOString() : null,
+    const [catalog, [{ rows, totals, daily }]] = await Promise.all([
+      listFinanceSources(),
+      Revenue.aggregate<{ rows: WithId<RevenueDocument>[]; totals: RevenueTotals[]; daily?: DailyRevenue[] }>(
+        salesHistoryPipeline(query),
+      ),
+    ]);
+    const sources = catalog.filter((source) => source.direction === "income");
+    const history = rows.slice(0, query.limit);
+    const last = history.at(-1);
+    const response = apiSuccess({
+      history, sources, daily,
+      totals: totals[0] ?? { cashReceived: 0, bankTransferReceived: 0, count: 0 },
+      nextCursor: rows.length > query.limit && last ? `${last.saleDate.toISOString()}|${last._id}` : null,
     });
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   } catch (error) {
     if (error instanceof SalesHistoryQueryError) return apiError(error.message, 400);
-    return apiError("Không thể xử lý chốt doanh thu. Vui lòng thử lại.", 503);
+    return apiError("Không tải được thu nhập. Vui lòng thử lại.", 503);
   }
 }
 
-export async function POST(request: Request) {
+async function saveRevenue(request: Request, editing: boolean) {
   try {
-    const parsed = dailySaleSchema.safeParse(await request.json());
-    if (!parsed.success) {
-      return apiError("Dữ liệu chốt doanh thu không hợp lệ", 422, parsed.error.flatten());
+    const body = await request.json().catch(() => null);
+    const parsed = editing
+      ? updateDailySaleSchema.transform(data => ({ ...data, editing: true as const })).safeParse(body)
+      : dailySaleSchema.transform(data => ({ ...data, editing: false as const })).safeParse(body);
+    if (!parsed.success) return apiError("Dữ liệu thu nhập không hợp lệ.", 422, parsed.error.flatten());
+
+    const input = parsed.data;
+    const source = await resolveFinanceSource(input.financeSourceId, "income");
+    const record = {
+      saleDate: vietnamDayBoundary(input.saleDate),
+      financeSourceId: source.id,
+      financeScope: source.scope,
+      cashReceived: input.cashReceived,
+      bankTransferReceived: input.bankTransferReceived,
+    };
+    if (input.editing) {
+      const saved = await Revenue.findOneAndUpdate(
+        { _id: input.saleId, saleDate: new Date(input.originalSaleDate) },
+        { $set: record },
+        { returnDocument: "after", runValidators: true },
+      ).lean();
+      if (!saved) return apiError("Khoản thu đã thay đổi hoặc không còn tồn tại. Hãy tải lại danh sách.", 404);
+      return apiSuccess(saved, "Đã cập nhật thu nhập.");
     }
-    await connectMongo();
-    const { overwrite, ...input } = parsed.data;
-    const record = { ...input, saleDate: vietnamDayBoundary(input.saleDate) };
-    // A unique date makes concurrent creates atomic; never overwrite implicitly.
-    const saved = overwrite
-      ? await Sale.findOneAndReplace({ saleDate: record.saleDate }, record, {
-          upsert: true, returnDocument: "after", runValidators: true,
-        }).select("saleDate cashReceived bankTransferReceived -_id").lean()
-      : (await Sale.create(record)).toObject();
-    return apiSuccess({
-      saleDate: saved!.saleDate,
-      cashReceived: saved!.cashReceived,
-      bankTransferReceived: saved!.bankTransferReceived,
-    }, overwrite ? "Đã cập nhật chốt ngày" : "Đã lưu chốt ngày", 201);
+    return apiSuccess(await Revenue.create(record), "Đã lưu thu nhập.", 201);
   } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
-      return apiError("Ngày này đã được chốt. Xác nhận cập nhật số tiền của ngày này.", 409);
-    }
-    if (error instanceof SyntaxError) return apiError("Dữ liệu chốt doanh thu không hợp lệ", 422);
-    return apiError("Không thể xử lý chốt doanh thu. Vui lòng thử lại.", 503);
+    if (error instanceof DomainError) return apiError(error.message, error.status);
+    return apiError("Không thể lưu thu nhập. Vui lòng thử lại.", 503);
   }
 }
 
-export async function PATCH(request: Request) {
-  const dateConflictMessage = "Ngày đã chọn có bản chốt doanh thu. Hãy chọn ngày khác.";
-  try {
-    const parsed = updateDailySaleSchema.safeParse(await request.json());
-    if (!parsed.success) {
-      return apiError("Dữ liệu chốt doanh thu không hợp lệ", 422, parsed.error.flatten());
-    }
-    const { saleId, originalSaleDate, ...input } = parsed.data;
-    const sourceDate = new Date(originalSaleDate);
-    const saleDate = vietnamDayBoundary(input.saleDate);
-    await connectMongo();
+export function POST(request: Request) {
+  return saveRevenue(request, false);
+}
 
-    // The unique index protects midnight records. Check the full day for older records.
-    if (sourceDate.getTime() !== saleDate.getTime() && await Sale.exists({
-      _id: { $ne: saleId },
-      saleDate: { $gte: saleDate, $lte: vietnamDayBoundary(input.saleDate, true) },
-    })) {
-      return apiError(dateConflictMessage, 409);
-    }
-
-    const saved = await Sale.findOneAndReplace(
-      { _id: saleId, saleDate: sourceDate },
-      { ...input, saleDate },
-      { returnDocument: "after", runValidators: true },
-    ).select("saleDate cashReceived bankTransferReceived -_id").lean();
-    if (!saved) return apiError("Bản chốt đã thay đổi hoặc không còn tồn tại. Hãy tải lại lịch sử.", 404);
-    return apiSuccess(saved, "Đã cập nhật chốt ngày");
-  } catch (error) {
-    if (typeof error === "object" && error !== null && "code" in error && error.code === 11000) {
-      return apiError(dateConflictMessage, 409);
-    }
-    if (error instanceof SyntaxError) return apiError("Dữ liệu chốt doanh thu không hợp lệ", 422);
-    return apiError("Không thể xử lý chốt doanh thu. Vui lòng thử lại.", 503);
-  }
+export function PATCH(request: Request) {
+  return saveRevenue(request, true);
 }

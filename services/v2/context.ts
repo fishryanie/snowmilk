@@ -1,5 +1,7 @@
 import { Types } from "mongoose";
-import type { AccessContext } from "@/lib/auth/dal";
+import { connectMongo } from "@/lib/mongodb";
+import { Location } from "@/models/v2/Location";
+import { Organization } from "@/models/v2/Organization";
 import { DomainError } from "@/services/v2/errors";
 
 export type V2Actor = {
@@ -13,7 +15,6 @@ export type V2Context = {
   organizationId: Types.ObjectId;
   locationId: Types.ObjectId;
   actor: V2Actor;
-  role: AccessContext["role"];
 };
 
 function toObjectId(value: string, label: string) {
@@ -23,16 +24,30 @@ function toObjectId(value: string, label: string) {
   return new Types.ObjectId(value);
 }
 
-export function toV2Context(access: AccessContext): V2Context {
+export async function getV2Context(request: Request): Promise<V2Context> {
+  await connectMongo();
+  const configuredId = process.env.STOREFRONT_ORGANIZATION_ID?.trim();
+  const organization = await Organization.findOne({
+    ...(configuredId ? { _id: toObjectId(configuredId, "organizationId") } : {}),
+    isActive: { $ne: false },
+  }).sort({ createdAt: 1 }).select("_id").lean();
+  if (!organization) {
+    throw new DomainError("Chưa có tổ chức đang hoạt động.", 503, "NO_ORGANIZATION");
+  }
+
+  const requested = request.headers.get("x-location-id");
+  const location = await Location.findOne({
+    organizationId: organization._id,
+    ...(requested ? { _id: toObjectId(requested, "locationId") } : {}),
+    isActive: { $ne: false },
+  }).sort({ isDefault: -1, createdAt: 1 }).select("_id").lean();
+  if (!location) {
+    throw new DomainError("Không tìm thấy điểm bán đang hoạt động.", 404, "NO_LOCATION");
+  }
   return {
-    organizationId: toObjectId(access.organizationId, "organizationId"),
-    locationId: toObjectId(access.locationId, "locationId"),
-    role: access.role,
-    actor: {
-      userId: access.userId,
-      displayName: access.userName,
-      source: access.authMode === "session" ? "user" : "system",
-    },
+    organizationId: organization._id,
+    locationId: location._id,
+    actor: { userId: "system", displayName: "Hệ thống", source: "system" },
   };
 }
 

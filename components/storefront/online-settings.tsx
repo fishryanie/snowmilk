@@ -4,23 +4,20 @@ import { SaveOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Card, Form, Input, InputNumber, Skeleton, Space, Switch } from 'antd';
 import { useState } from 'react';
 import { PageHeader } from '@/components/common/page-header';
-import { useCurrentAccess } from '@/components/v2/access-context';
 import { errorText } from '@/components/v2/api-client';
 import type { ShopSettings } from '@/lib/storefront-core/types';
 import { OnlineError, OnlineImageUpload, saveOnline, useOnlineQuery } from './shared';
 
 function SettingsForm({ initial }: { initial: ShopSettings }) {
-  const { can } = useCurrentAccess();
   const { message } = App.useApp();
   const [form] = Form.useForm<ShopSettings>();
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const qrImage = Form.useWatch('qrImage', form) ?? initial.qrImage;
-  const allowed = can('settings:manage');
 
   async function save(values: ShopSettings) {
-    if (!allowed || uploading) return;
+    if (uploading) return;
     setSaving(true);
     setError(null);
     try {
@@ -34,9 +31,8 @@ function SettingsForm({ initial }: { initial: ShopSettings }) {
   }
 
   return (
-    <Form form={form} initialValues={initial} layout='vertical' onFinish={values => void save(values)} disabled={!allowed || saving}>
+    <Form form={form} initialValues={initial} layout='vertical' onFinish={values => void save(values)} disabled={saving}>
       <Space orientation='vertical' size={20} style={{ width: '100%' }}>
-        {!allowed ? <Alert type='info' showIcon title='Chỉ chủ quán có quyền thay đổi thông tin tiệm và QR.' /> : null}
         {error ? <Alert type='error' showIcon title={error} /> : null}
         <div className='storefront-settings-grid'>
           <Space orientation='vertical' size={20} style={{ width: '100%' }}>
@@ -87,7 +83,7 @@ function SettingsForm({ initial }: { initial: ShopSettings }) {
                 description='Chọn ảnh QR đúng tài khoản nhận tiền của tiệm, kiểm tra ảnh rồi bấm Lưu cài đặt.'
               />
               <Form.Item name='qrImage' label='Ảnh QR chuyển khoản'>
-                <OnlineImageUpload kind='qr' disabled={!allowed || saving} onBusyChange={setUploading} />
+                <OnlineImageUpload kind='qr' disabled={saving} onBusyChange={setUploading} />
               </Form.Item>
               <Form.Item name='paymentNote' label='Hướng dẫn chuyển khoản'>
                 <Input.TextArea rows={3} maxLength={300} showCount />
@@ -95,11 +91,9 @@ function SettingsForm({ initial }: { initial: ShopSettings }) {
             </Space>
           </Card>
         </div>
-        {allowed ? (
-          <Button type='primary' htmlType='submit' icon={<SaveOutlined />} loading={saving} disabled={uploading}>
-            Lưu cài đặt
-          </Button>
-        ) : null}
+        <Button type='primary' htmlType='submit' icon={<SaveOutlined />} loading={saving} disabled={uploading}>
+          Lưu cài đặt
+        </Button>
       </Space>
     </Form>
   );

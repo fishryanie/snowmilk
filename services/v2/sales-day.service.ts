@@ -311,7 +311,7 @@ export async function saveSalesDayDraft(
   }
   if (existing.status === "closed") {
     throw new DomainError(
-      "Ngày đã chốt. Owner phải mở lại và ghi lý do trước khi sửa.",
+      "Ngày đã chốt. Cần mở lại và ghi lý do trước khi sửa.",
       409,
       "SALES_DAY_CLOSED",
     );

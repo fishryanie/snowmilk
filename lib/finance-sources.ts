@@ -11,14 +11,16 @@ export type FinanceSource = {
 };
 
 export const defaultSources: FinanceSource[] = [
-  { id: "milk-shop", name: "Tiệm sữa", direction: "income", scope: "business" },
+  { id: "milk-shop", name: "Bán sữa", direction: "income", scope: "business" },
+  { id: "eboost-salary", name: "Lương Eboost", direction: "income", scope: "personal" },
+  { id: "afternoon-rent", name: "Tiền share mặt bằng buổi chiều", direction: "income", scope: "business" },
   { id: "milk-purchases", name: "Nhập hàng bán sữa", direction: "expense", scope: "business" },
   { id: "operations", name: "Vận hành tiệm", direction: "expense", scope: "business" },
   { id: "facilities", name: "Cơ sở vật chất", direction: "expense", scope: "business" },
   { id: "personal", name: "Cá nhân", direction: "expense", scope: "personal" },
 ];
 
-export type SourceCatalog = { sources: FinanceSource[]; canManage: boolean };
+export type SourceCatalog = { sources: FinanceSource[] };
 export const sourceCatalogUrl = "/api/finance/sources";
 
 export function normalizeSourceName(name: string) {
@@ -53,7 +55,7 @@ export function expenseSourceId(record: ExpenseClassification) {
 }
 
 export function sourceOptions(sources: FinanceSource[], direction: FinanceDirection) {
-  return sources.filter((source) => source.direction === direction && source.id !== "milk-shop")
+  return sources.filter((source) => source.direction === direction)
     .map(({ id, name, scope }) => ({
       value: id,
       label: scope === "personal" && id !== "personal" ? name + " (riêng tư)" : name,

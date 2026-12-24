@@ -79,26 +79,13 @@ upsert/idempotency receipt để chạy lại không nhân đôi dữ liệu.
 1. Backup Atlas lần cuối.
 2. Chạy incremental dry-run và xác nhận checksum mới.
 3. Apply trong maintenance window.
-4. Cấu hình auth, bootstrap owner bằng token dùng một lần, đăng nhập thử và xóa
-   token. API v2 luôn yêu cầu session thật kể cả khi proxy legacy chưa bật auth.
-5. Trong maintenance window, bật đồng thời `AUTH_ENFORCEMENT=enabled` và
-   `V2_OPERATIONS_ENABLED=enabled`; chưa mở lại hệ thống cho người dùng.
+4. Kiểm tra tổ chức, điểm bán mặc định và cấu hình `STOREFRONT_ORGANIZATION_ID`.
+5. Bật `V2_OPERATIONS_ENABLED=enabled` trong maintenance window.
 6. Kiểm tra danh mục và phiếu nhập: số lượng mua, thành tiền và đơn giá giữ
    nguyên; nhập hàng và chốt ngày không phụ thuộc số dư kho.
-7. Owner nhập yield/hạn dùng đã đo, phát hành recipe Healthy, rồi đối soát 20
+7. Nhập yield/hạn dùng đã đo, phát hành recipe Healthy, rồi đối soát 20
    ngày, business line, cash/bank và số chai.
 8. Mở lại hệ thống và chuyển read/write sang v2; không dual-write kéo dài.
 9. Giữ collection legacy read-only tối thiểu 30 ngày và qua một kỳ đối soát
    tháng.
 10. Chỉ gỡ code legacy sau khi restore và đối soát đều đạt.
-
-## 7. Rollout xác thực
-
-1. Cấu hình secret tối thiểu 32 ký tự, base URL và bootstrap token dùng một lần.
-2. Giữ `AUTH_ENFORCEMENT=disabled` khi migration/seed chưa xong để proxy legacy
-   chưa khóa; điều này không tạo bypass cho `/api/v2/*`.
-3. Bootstrap owner đầu tiên, đăng nhập thử và đọc lại membership.
-4. Xóa `AUTH_BOOTSTRAP_TOKEN` khỏi môi trường.
-5. Bật `AUTH_ENFORCEMENT=enabled` cùng lúc với cutover vận hành v2.
-6. Kiểm thử owner/staff/viewer trên cả UI và API; staff được nhập hàng/chốt ngày,
-   chỉ owner được mở lại ngày.

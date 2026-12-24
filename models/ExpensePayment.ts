@@ -35,7 +35,7 @@ const ExpensePaymentSchema = new Schema(
 );
 
 ExpensePaymentSchema.index({ settlementKey: 1 }, { unique: true, sparse: true });
-// Older payment records can contain duplicates. Apply the invariant to all new batches.
+// Older payment records can contain duplicates. Enforce uniqueness for new payments.
 ExpensePaymentSchema.index({ "lines.expenseId": 1 }, {
   unique: true,
   partialFilterExpression: { settlementKey: { $exists: true } },

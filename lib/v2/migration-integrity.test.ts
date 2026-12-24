@@ -26,7 +26,7 @@ describe("migration idempotent upsert integrity", () => {
       assertUpsertedDocumentMatches(
         { code: "SP-001", unitPriceVnd: 19_000 },
         { code: "SP-001", unitPriceVnd: 20_000 },
-        "v2_sku_prices",
+        "sku_prices",
       ),
     ).toThrow("unitPriceVnd");
   });

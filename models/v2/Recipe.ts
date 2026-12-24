@@ -1,3 +1,4 @@
+import { operationCollections } from "@/lib/operation-collections";
 import mongoose, { Schema } from "mongoose";
 import {
   activeField,
@@ -5,7 +6,6 @@ import {
   LegacySourceSchema,
   v2SchemaOptions,
   versionField,
-  V2_COLLECTIONS,
 } from "./helpers";
 
 const RecipeSchema = new Schema(
@@ -48,7 +48,7 @@ const RecipeSchema = new Schema(
     version: versionField,
     actor: { type: ActorSchema, required: true },
   },
-  v2SchemaOptions(V2_COLLECTIONS.recipes),
+  v2SchemaOptions(operationCollections.recipes),
 );
 
 RecipeSchema.index(

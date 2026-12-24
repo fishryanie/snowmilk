@@ -101,17 +101,9 @@ const groupIcons: Record<string, IconName> = {
   facilities: "building",
 };
 
-function ExpenseGroupComparison({ group, canManage }: { group: GroupFlow; canManage: boolean }) {
+function ExpenseGroupComparison({ group }: { group: GroupFlow }) {
   const { message } = App.useApp();
-  const storageKey = `snowmilk:dashboard:income:${group.id}`;
-  const [incomeId, setIncomeId] = useState(() => {
-    if (canManage || typeof window === "undefined") return group.incomeId;
-    try {
-      return localStorage.getItem(storageKey) ?? group.incomeId;
-    } catch {
-      return group.incomeId;
-    }
-  });
+  const [incomeId, setIncomeId] = useState(group.incomeId);
   const [saving, setSaving] = useState(false);
   const selected = group.incomeOptions.find((source) => source.id === incomeId);
   const currentId = selected?.id ?? group.incomeId;
@@ -120,17 +112,11 @@ function ExpenseGroupComparison({ group, canManage }: { group: GroupFlow; canMan
     setIncomeId(nextId);
     setSaving(true);
     try {
-      if (canManage) {
-        await saveFinanceRecord(sourceCatalogUrl, "PATCH", { expenseId: group.id, incomeId: nextId || null });
-      } else if (nextId === group.incomeId) {
-        localStorage.removeItem(storageKey);
-      } else {
-        localStorage.setItem(storageKey, nextId);
-      }
+      await saveFinanceRecord(sourceCatalogUrl, "PATCH", { expenseId: group.id, incomeId: nextId || null });
       message.success(`Đã lưu nguồn thu cho ${group.name}.`);
     } catch (error) {
       setIncomeId(currentId);
-      message.error(canManage && error instanceof Error ? error.message : "Không lưu được lựa chọn trên trình duyệt này.");
+      message.error(error instanceof Error ? error.message : "Không lưu được nguồn thu.");
     } finally {
       setSaving(false);
     }
@@ -185,8 +171,8 @@ function SourceBreakdown({ selection, report }: {
 }) {
   const { direction, sources, selected, setSelectedId } = selection;
   const income = direction === "income";
-  const title = income ? "Doanh thu theo nguồn" : "Chi phí theo nhóm";
-  const label = income ? "Doanh thu" : "Chi phí";
+  const title = income ? "Thu nhập theo nguồn" : "Chi phí theo nhóm";
+  const label = income ? "Thu nhập" : "Chi phí";
   const total = income ? report.kpis.revenue : report.kpis.expenseTotal;
   return (
     <section className={styles.panel} aria-label={title} data-direction={direction}>
@@ -243,9 +229,8 @@ function SourceBreakdown({ selection, report }: {
   );
 }
 
-export function CashFlowSummary({ report, includePersonal, daily }: {
+export function CashFlowSummary({ report, daily }: {
   report: FinanceReport;
-  includePersonal: boolean;
   daily: DailyValues;
 }) {
   const income = useSourceSelection(report, "income");
@@ -278,9 +263,7 @@ export function CashFlowSummary({ report, includePersonal, daily }: {
         <section className={styles.details} aria-label="Dòng tiền theo nhóm chi">
           <div className={styles.panelTitle}>
             <h2>Dòng tiền theo nhóm chi</h2>
-            <Info title={`Chọn nguồn thu làm mốc 100% cho từng nhóm. ${includePersonal
-              ? "Lựa chọn được tự động lưu và đồng bộ giữa các thiết bị."
-              : "Lựa chọn chỉ lưu trên trình duyệt này."}`} />
+            <Info title="Chọn nguồn thu làm mốc 100% cho từng nhóm. Lựa chọn được tự động lưu và đồng bộ giữa các thiết bị." />
           </div>
           <div className={styles.columns} aria-hidden="true">
             <span>Nhóm chi</span><span>Nguồn đối chiếu</span><span>Tiền vào</span>
@@ -288,9 +271,8 @@ export function CashFlowSummary({ report, includePersonal, daily }: {
           </div>
           {groups.map((group) => (
             <ExpenseGroupComparison
-              key={`${group.id}:${group.incomeId}:${includePersonal}`}
+              key={`${group.id}:${group.incomeId}`}
               group={group}
-              canManage={includePersonal}
             />
           ))}
         </section>
@@ -298,11 +280,7 @@ export function CashFlowSummary({ report, includePersonal, daily }: {
       <div className={styles.sources}>
         <div className={styles.tools}>
           <span>Chọn tên nguồn thu hoặc nhóm chi để lọc hai biểu đồ.</span>
-          {includePersonal ? (
-            <Link href="/finance">Thêm nguồn và ghi giao dịch <ArrowRightOutlined aria-hidden /></Link>
-          ) : (
-            <Link href="/sign-in?next=%2Fdashboard">Đăng nhập chủ tiệm để thêm nguồn và xem số liệu cá nhân <ArrowRightOutlined aria-hidden /></Link>
-          )}
+          <Link href="/income">Ghi thu nhập <ArrowRightOutlined aria-hidden /></Link>
         </div>
         <div className={styles.panels}>
           <SourceBreakdown selection={income} report={report} />

@@ -1,10 +1,10 @@
+import { operationCollections } from "@/lib/operation-collections";
 import mongoose, { Schema } from "mongoose";
 import {
   ActorSchema,
   rejectAppendOnlyMutations,
   v2SchemaOptions,
   versionField,
-  V2_COLLECTIONS,
 } from "./helpers";
 
 const AuditChangeSchema = new Schema(
@@ -44,8 +44,6 @@ const AuditLogSchema = new Schema(
         "migrate",
         "release",
         "reverse",
-        "login",
-        "logout",
       ],
       required: true,
       immutable: true,
@@ -63,7 +61,7 @@ const AuditLogSchema = new Schema(
     version: { ...versionField, immutable: true },
     actor: { type: ActorSchema, required: true, immutable: true },
   },
-  v2SchemaOptions(V2_COLLECTIONS.auditLogs),
+  v2SchemaOptions(operationCollections.auditLogs),
 );
 
 AuditLogSchema.index(

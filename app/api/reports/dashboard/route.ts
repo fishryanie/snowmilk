@@ -2,7 +2,6 @@ import { apiError, apiSuccess, errorMessage } from "@/lib/api-response";
 import { calculateCapitalRecovery } from "@/lib/calculations/capital-recovery";
 import { calculateDivestmentSuggestion } from "@/lib/calculations/divestment-suggestion";
 import { calculateBusinessCashBalance } from "@/lib/divestment-claims";
-import { canAccessPersonalExpenses } from "@/lib/auth/finance";
 import { buildFinanceReport } from "@/lib/finance-report";
 import { listFinanceSources } from "@/services/finance-source.service";
 import { Revenue } from "@/models/Revenue";
@@ -18,10 +17,8 @@ import {
   type InvestmentFacet,
 } from "@/lib/dashboard-queries";
 import { Divestment } from "@/models/Divestment";
-import { Equipment } from "@/models/Equipment";
 import { Expense } from "@/models/Expense";
 import { Purchase } from "@/models/Purchase";
-import { Sale } from "@/models/Sale";
 import {
   isVietnamDateKey,
   vietnamDateKey,
@@ -44,45 +41,35 @@ export async function GET(request: Request) {
     }
     const dateFilter = { $gte: from, $lte: to };
 
-    const [, includePersonal] = await Promise.all([connectMongo(), canAccessPersonalExpenses(request)]);
+    await connectMongo();
     const [
       sources,
       revenues,
-      sales,
       purchaseFacets,
       expenseFacets,
-      equipmentFacets,
       cumulativeSales,
       divestments,
     ] = await Promise.all([
-      listFinanceSources(includePersonal),
-      Revenue.find({ revenueDate: dateFilter, ...(includePersonal ? {} : { financeScope: "business" }) })
-        .select("revenueDate financeSourceId amount -_id").lean(),
-      Sale.find({ saleDate: dateFilter })
-        .select(
-          "saleDate cashReceived bankTransferReceived -_id",
-        )
-        .lean(),
+      listFinanceSources(),
+      Revenue.find({ saleDate: dateFilter })
+        .select("saleDate financeSourceId cashReceived bankTransferReceived -_id").lean(),
       Purchase.aggregate<InvestmentFacet>(investmentFacetPipeline(dateFilter)),
-      Expense.aggregate<ExpenseFacet>(expenseFacetPipeline(dateFilter, includePersonal)),
-      Equipment.aggregate<InvestmentFacet>(investmentFacetPipeline(dateFilter)),
-      Sale.aggregate<CumulativeSalesSummary>(cumulativeSalesPipeline),
+      Expense.aggregate<ExpenseFacet>(expenseFacetPipeline(dateFilter)),
+      Revenue.aggregate<CumulativeSalesSummary>(cumulativeSalesPipeline),
       Divestment.find({})
         .select("amount claims.sourceId claims.sourceType claims.amount")
         .lean(),
     ]);
     const purchases = purchaseFacets[0]?.period ?? [];
     const expenses = expenseFacets[0]?.period ?? [];
-    const equipment = equipmentFacets[0]?.period ?? [];
     const investmentPurchases = purchaseFacets[0]?.investments ?? [];
-    const investmentEquipment = equipmentFacets[0]?.investments ?? [];
+    const investmentEquipment = expenseFacets[0]?.investments ?? [];
     const purchaseFinance = purchaseFacets[0]?.summary[0] ?? emptyFinanceSummary;
     const expenseFinance = expenseFacets[0]?.summary[0] ?? emptyFinanceSummary;
-    const equipmentFinance = equipmentFacets[0]?.summary[0] ?? emptyFinanceSummary;
     const salesSummary = cumulativeSales[0];
 
     const report = buildFinanceReport({
-      from: fromParam, to: toParam, sources, revenues, sales, purchases, equipment, expenses,
+      from: fromParam, to: toParam, sources, revenues, purchases, expenses,
     });
     const investmentTotal = calculateOwnerInvestmentTotal({
       purchases: investmentPurchases.map((purchase) => ({
@@ -92,7 +79,7 @@ export async function GET(request: Request) {
       })),
       equipment: investmentEquipment.map((item) => ({
         id: String(item._id),
-        amount: Number(item.totalAmount ?? 0),
+        amount: Number(item.amount ?? 0),
         fundingSource: item.fundingSource,
       })),
       claims: divestments.flatMap((divestment) =>
@@ -121,14 +108,14 @@ export async function GET(request: Request) {
     const remainingCapital = capitalRecovery.remainingCapital;
     const periodDays = Math.ceil((to.getTime() - from.getTime()) / 86400000);
     // Recovery of shop capital uses only the shop's own sales and running costs.
-    const salesDays = sales.filter((sale) => sale.cashReceived + sale.bankTransferReceived > 0).length;
+    const milkSales = report.bySource.find((source) => source.id === "milk-shop");
+    const salesDays = milkSales?.daily.filter((day) => day.amount > 0).length ?? 0;
     const cumulativeCashIn = salesSummary?.totalRevenue ?? 0;
-    const cumulativeCashOut = equipmentFinance.total + purchaseFinance.total + expenseFinance.total;
+    const cumulativeCashOut = purchaseFinance.total + expenseFinance.total;
     const businessCash = calculateBusinessCashBalance(
       cumulativeCashIn,
       purchaseFinance.salesFundedTotal,
       expenseFinance.salesFundedTotal,
-      equipmentFinance.salesFundedTotal,
     );
     const divestmentSuggestion = calculateDivestmentSuggestion({
       cumulativeCashIn,
@@ -136,14 +123,13 @@ export async function GET(request: Request) {
       withdrawnTotal,
       recordedCashBalance: businessCash.remainingBalance,
       remainingCapital,
-      periodRevenue: report.kpis.cashReceived + report.kpis.bankTransferReceived,
+      periodRevenue: milkSales?.amount ?? 0,
       periodOperatingCashOut: report.kpis.milkSalesCashOut,
       periodDays,
       salesDays,
     });
     const response = apiSuccess({
       ...report,
-      includePersonal,
       kpis: {
         ...report.kpis,
         businessCashBalance: businessCash.remainingBalance,

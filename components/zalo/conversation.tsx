@@ -5,18 +5,15 @@ import { Alert, Button, Input, Skeleton } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import useSWRInfinite from 'swr/infinite';
 import { fetchApiData } from '@/lib/api-client';
-import { useCurrentAccess } from '@/components/v2/access-context';
 import type { ChatMessage, ConversationPage } from '@/lib/zalo/types';
 import { MessageBubble } from './message-bubble';
 import { ChatStatus } from './chat-status';
 import { ChatError } from './shared';
-import { errorText, useZaloReadUrl, zaloMutation } from './api';
+import { errorText, zaloReadUrl, zaloMutation } from './api';
 
 export function Conversation({ chatId, onBack, onActivity, botEnabled }: {
   chatId: string; onBack: () => void; onActivity: () => void; botEnabled: boolean;
 }) {
-  const { can } = useCurrentAccess();
-  const canWrite = can('sales:write');
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [changingState, setChangingState] = useState(false);
@@ -26,10 +23,10 @@ export function Conversation({ chatId, onBack, onActivity, botEnabled }: {
   const pinned = useRef(true);
   const olderHeight = useRef<number | null>(null);
   const base = `conversations/${encodeURIComponent(chatId)}`;
-  const readUrl = useZaloReadUrl(base);
+  const readUrl = zaloReadUrl(base);
   const query = useSWRInfinite<ConversationPage>((index, previous: ConversationPage | null) => {
     if (index && !previous?.nextCursor) return null;
-    return `${readUrl}${index ? `&before=${encodeURIComponent(previous!.nextCursor!)}` : ''}`;
+    return `${readUrl}${index ? `?before=${encodeURIComponent(previous!.nextCursor!)}` : ''}`;
   }, fetchApiData<ConversationPage>, { refreshInterval: 5000, shouldRetryOnError: false, persistSize: false });
   const conversation = query.data?.[0]?.conversation;
   const messages = useMemo(() => {
@@ -56,7 +53,7 @@ export function Conversation({ chatId, onBack, onActivity, botEnabled }: {
   }
   async function send() {
     const text = draft.trim();
-    if (!text || busy || !canWrite) return;
+    if (!text || busy) return;
     setBusy(true); setActionError(null);
     requestId.current ??= crypto.randomUUID();
     try {
@@ -73,7 +70,7 @@ export function Conversation({ chatId, onBack, onActivity, botEnabled }: {
       <Button className='zalo-back' type='text' aria-label='Quay lại danh sách khách' icon={<ArrowLeftOutlined />} onClick={onBack} />
       <span className='zalo-avatar'>{(conversation?.displayName || '?').slice(0, 1).toUpperCase()}</span>
       <div className='zalo-thread-person'><h2>{conversation?.displayName || 'Đang tải hội thoại…'}</h2><span><ChatStatus paused={conversation?.botPaused ?? false} group={conversation?.chatType === 'GROUP'} enabled={botEnabled} /></span></div>
-      {canWrite && conversation?.chatType === 'PRIVATE' ? <Button size='small' icon={conversation.botPaused ? <RobotOutlined /> : <TeamOutlined />} loading={changingState} onClick={() => void changeState()}>{conversation.botPaused ? 'Bật bot lại' : 'Tiếp quản'}</Button> : null}
+      {conversation?.chatType === 'PRIVATE' ? <Button size='small' icon={conversation.botPaused ? <RobotOutlined /> : <TeamOutlined />} loading={changingState} onClick={() => void changeState()}>{conversation.botPaused ? 'Bật bot lại' : 'Tiếp quản'}</Button> : null}
     </header>
     <ChatError error={query.error} retry={() => void query.mutate()} />
     <div className='zalo-timeline' ref={scroll} role='log' aria-label='Lịch sử tin nhắn' onScroll={() => { const element = scroll.current; if (element) pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 100; }}>
@@ -81,9 +78,9 @@ export function Conversation({ chatId, onBack, onActivity, botEnabled }: {
       {!query.data && !query.error ? <Skeleton active paragraph={{ rows: 7 }} /> : messages.map(message => <MessageBubble key={message.id} message={message} />)}
     </div>
     {actionError ? <div className='zalo-composer-error'><Alert type='error' showIcon title={actionError} /></div> : null}
-    {canWrite && conversation?.chatType !== 'GROUP' ? <form className='zalo-composer' onSubmit={event => { event.preventDefault(); void send(); }}>
+    {conversation?.chatType !== 'GROUP' ? <form className='zalo-composer' onSubmit={event => { event.preventDefault(); void send(); }}>
       <Input.TextArea aria-label='Soạn tin nhắn cho khách' placeholder='Nhập tin nhắn cho khách…' autoSize={{ minRows: 2, maxRows: 5 }} maxLength={2000} showCount value={draft} disabled={busy || !conversation} onChange={event => { setDraft(event.target.value); requestId.current = null; }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }} />
       <div className='zalo-composer-footer'><span>Gửi thủ công sẽ tạm dừng bot cho khách này.<br /><kbd>Shift</kbd> + <kbd>Enter</kbd> xuống dòng</span><Button htmlType='submit' type='primary' icon={<SendOutlined />} loading={busy} disabled={!draft.trim() || !conversation || conversation.chatType !== 'PRIVATE'}>Gửi tin</Button></div>
-    </form> : <div className='zalo-readonly'>{conversation?.chatType === 'GROUP' ? 'Hội thoại nhóm hiện chỉ hỗ trợ xem lịch sử.' : 'Tài khoản của bạn có quyền xem hội thoại.'}</div>}
+    </form> : <div className='zalo-readonly'>Hội thoại nhóm hiện chỉ hỗ trợ xem lịch sử.</div>}
   </section>;
 }

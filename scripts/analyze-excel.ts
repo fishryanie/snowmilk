@@ -1,13 +1,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import ExcelJS from "exceljs";
+import { readWorkbook } from "@/lib/excel/reader";
 
 const fileArg = process.argv.find((arg) => arg.startsWith("--file="));
 const inputPath = path.resolve(fileArg?.slice(7) || "data/source.xlsx");
 const outputPath = path.resolve("docs/excel-profile.json");
 
-const workbook = new ExcelJS.Workbook();
-await workbook.xlsx.readFile(inputPath);
+const workbook = await readWorkbook(await readFile(inputPath));
 
 const sheets = workbook.worksheets.map((sheet) => {
   const formulas: { cell: string; formula: string }[] = [];

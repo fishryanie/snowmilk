@@ -40,6 +40,12 @@ const container = document.createElement('div');
 document.body.append(container);
 const root = createRoot(container as unknown as HTMLDivElement);
 const text = () => container.textContent ?? '';
+async function paste(files: File[], target: EventTarget = document) {
+  const event = new window.Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', { value: { files } });
+  await act(async () => { target.dispatchEvent(event as unknown as Event); });
+  return event.defaultPrevented;
+}
 async function click(label: string, role = 'button') {
   const selector = role === 'tab' ? '[role="tab"]' : 'button';
   const element = [...container.querySelectorAll(selector)].find(node => node.textContent?.trim() === label);
@@ -84,10 +90,17 @@ try {
   assert.ok(calls.includes(rankingUrl), 'Opening the topping tab must load the report');
   assert.ok(text().includes('Topping thử'));
   assert.ok(!text().includes(purchase.itemName), 'The purchase list belongs to its own tab');
+  const image = new File(['mock'], 'bill.png', { type: 'image/png' });
+  assert.equal(await paste([image]), false, 'The topping tab must not intercept pasted images');
   await click('Danh sách nhập hàng', 'tab');
   assert.ok(text().includes(purchase.itemName));
   assert.ok(!text().includes('Tổng quan topping'));
-  console.log(JSON.stringify({ passed: 6, initialPurchaseQuery: todayUrl, deferredTopping: true }));
+  assert.equal(await paste([]), false, 'Normal text paste is preserved');
+  assert.equal(await paste([image], container.querySelector('input')!), false, 'Pasting in an input does not open a receipt');
+  assert.equal(await paste([image]), true, 'An image pasted on the page opens the receipt review');
+  assert.equal(await paste([image]), false, 'A second paste must not replace an open receipt');
+  assert.ok(!calls.includes('/api/purchases/import-receipt'), 'Pasting never saves without confirmation');
+  console.log(JSON.stringify({ passed: 7, initialPurchaseQuery: todayUrl, deferredTopping: true, receiptPaste: true }));
 } finally {
   await act(async () => root.unmount());
   globalThis.fetch = originalFetch;

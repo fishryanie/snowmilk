@@ -9,15 +9,8 @@ const optionalText = z.string().trim().optional().default("");
 const positive = z.coerce.number().positive();
 const nonNegative = z.coerce.number().min(0);
 
-const preparedIngredientSchema = z.strictObject({
-  source: z.literal("batch"),
-  batchId: objectId,
-  quantity: positive,
-  unit: requiredText,
-});
-
-const dryIngredientSchema = z.strictObject({
-  source: z.literal("ingredient"),
+const ingredientSchema = z.strictObject({
+  source: z.literal("ingredient").optional(),
   ingredientId: objectId,
   quantity: positive,
   unit: requiredText,
@@ -58,13 +51,10 @@ export const productOnboardingSchema = z.strictObject({
     .optional()
     .default(DEFAULT_PRODUCT_GROUP),
   sellingPrice: nonNegative,
+  milkMl: nonNegative.optional().default(0),
+  extraCost: nonNegative.optional().default(0),
   ingredientItems: z
-    .array(
-      z.discriminatedUnion("source", [
-        preparedIngredientSchema,
-        dryIngredientSchema,
-      ]),
-    )
+    .array(ingredientSchema)
     .min(1, "Sản phẩm cần ít nhất một nguyên liệu hoặc topping"),
   packagingItems: z
     .array(

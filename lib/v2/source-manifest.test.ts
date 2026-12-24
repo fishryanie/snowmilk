@@ -19,7 +19,6 @@ function baselineSources(): LegacySourceDocuments {
     recipes: records(LEGACY_SOURCE_COUNT_BASELINE.recipes, "recipe"),
     ingredients: records(LEGACY_SOURCE_COUNT_BASELINE.ingredients, "ingredient"),
     sales: records(LEGACY_SOURCE_COUNT_BASELINE.sales, "sale"),
-    milkBatches: records(LEGACY_SOURCE_COUNT_BASELINE.milkBatches, "batch"),
     purchases: records(LEGACY_SOURCE_COUNT_BASELINE.purchases, "purchase"),
     expenses: records(LEGACY_SOURCE_COUNT_BASELINE.expenses, "expense"),
     equipment: records(LEGACY_SOURCE_COUNT_BASELINE.equipment, "equipment"),

@@ -16,8 +16,20 @@ const ExpenseSchema = new Schema(
     financeScope: { type: String, enum: financeScopes },
     financeSourceId: { type: String, ref: "FinanceSource", required: true },
     financeDirection: { type: String, enum: ["expense"] },
-    category: { type: String, required: true, trim: true },
+    // Legacy invoices can carry a category. New entries use financeSourceId alone.
+    category: { type: String, trim: true },
     description: { type: String, required: true, trim: true },
+    asset: {
+      code: { type: String, unique: true, sparse: true },
+      category: String,
+      quantity: Number,
+      unitPrice: Number,
+      residualValue: Number,
+      usefulLifeMonths: Number,
+      monthlyDepreciation: Number,
+      isActive: Boolean,
+      status: String,
+    },
     milkLiters: { type: Number, min: 0 },
     milkUnitPrice: { type: Number, min: 0 },
     provider: { type: String, trim: true },
@@ -72,6 +84,8 @@ if (
   process.env.NODE_ENV !== "production" &&
   cachedExpenseModel &&
   (!cachedExpenseModel.schema.path("fundingSource") ||
+    !cachedExpenseModel.schema.path("asset.code") ||
+    cachedExpenseModel.schema.path("category")?.isRequired ||
     !cachedExpenseModel.schema.path("paymentStatus") ||
     !cachedExpenseModel.schema.path("milkLiters") ||
     !cachedExpenseModel.schema.path("milkUnitPrice") ||

@@ -1,3 +1,4 @@
+import { operationCollections } from "@/lib/operation-collections";
 import mongoose, { Schema } from "mongoose";
 import {
   activeField,
@@ -6,7 +7,6 @@ import {
   v2SchemaOptions,
   versionField,
   vndField,
-  V2_COLLECTIONS,
 } from "./helpers";
 
 const SkuPriceSchema = new Schema(
@@ -44,7 +44,7 @@ const SkuPriceSchema = new Schema(
     version: versionField,
     actor: { type: ActorSchema, required: true },
   },
-  v2SchemaOptions(V2_COLLECTIONS.skuPrices),
+  v2SchemaOptions(operationCollections.skuPrices),
 );
 
 SkuPriceSchema.index(

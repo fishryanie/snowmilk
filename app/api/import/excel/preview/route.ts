@@ -26,7 +26,6 @@ export async function POST(request: Request) {
         ingredients: parsed.ingredients.slice(0, 5),
         purchases: parsed.purchases.slice(0, 5),
         equipment: parsed.equipment.slice(0, 5),
-        batches: parsed.milkBatches.slice(0, 5),
         sales: parsed.sales.slice(0, 5),
       },
     });

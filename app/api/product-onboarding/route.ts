@@ -24,11 +24,7 @@ export async function POST(request: Request) {
       );
     }
     const product = await createOnboardedProduct(parsed.data);
-    return apiSuccess(
-      product,
-      "Đã tạo sản phẩm và liên kết các mẻ chuẩn bị",
-      201,
-    );
+    return apiSuccess(product, "Đã tạo sản phẩm", 201);
   } catch (error) {
     return apiError(errorMessage(error), 500);
   }

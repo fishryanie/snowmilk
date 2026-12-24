@@ -1,28 +1,14 @@
 import "server-only";
-import { getAuthMongo } from "@/lib/auth/mongo";
-import { requirePermission } from "@/lib/auth/dal";
-import type { Permission } from "@/lib/auth/permissions";
-import { authUrlConfig } from "@/lib/auth/urls";
+import { getMongoClient } from "@/lib/mongo-client";
+import { isSameOrigin } from "@/lib/request-origin";
 import { CommerceStore } from "@/lib/storefront-core/store";
 import { CommerceError } from "@/lib/storefront-core/validation";
 import { ZodError } from "zod";
-export async function adminStore(request: Request, permission: Permission) {
-  if (request.method === "POST") {
-    const { trustedOrigins } = authUrlConfig();
-    const allowed = trustedOrigins.length ? trustedOrigins : [new URL(request.url).origin];
-    if (!allowed.includes(request.headers.get("origin") || ""))
-      throw new CommerceError("Yêu cầu không đúng nguồn quản trị.", 403);
+export function adminStore(request: Request) {
+  if (request.method === "POST" && !isSameOrigin(request)) {
+    throw new CommerceError("Yêu cầu không đúng nguồn quản trị.", 403);
   }
-  const access = await requirePermission(request.headers, permission);
-  const organizationId = process.env.STOREFRONT_ORGANIZATION_ID;
-  if (!organizationId)
-    throw new CommerceError(
-      "Chưa cấu hình STOREFRONT_ORGANIZATION_ID ở server Snowmilk.",
-      503,
-    );
-  if (access.organizationId !== organizationId)
-    throw new CommerceError("Bạn không có quyền quản lý cửa hàng này.", 403);
-  const { db, client } = getAuthMongo();
+  const { db, client } = getMongoClient();
   return new CommerceStore(
     db,
     client,

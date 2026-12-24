@@ -6,8 +6,7 @@ export class ReceiptBudgetError extends Error {
 }
 
 export async function consumeReceiptScanBudget(now = Date.now()) {
-  // Database caps apply across serverless instances and bound paid AI usage
-  // even while the legacy API's authentication rollout is disabled.
+  // Database caps apply across serverless instances and bound paid AI usage.
   for (const [windowMs, maximum] of [[60000, 6], [3600000, 30]]) {
     const window = Math.floor(now / windowMs);
     const usage = await ReceiptScanBudget.findOneAndUpdate(

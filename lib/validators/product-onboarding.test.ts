@@ -2,19 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { DEFAULT_PRODUCT_GROUP } from "@/lib/product-groups";
 import { productOnboardingSchema } from "./product-onboarding";
 
-const preparedIngredientId = "64b000000000000000000001";
+const milkId = "64b000000000000000000001";
 const dryToppingId = "64b000000000000000000002";
 const packagingId = "64b000000000000000000003";
 
 describe("product onboarding validator", () => {
-  test("accepts prepared ingredients and dry toppings in one list", () => {
+  test("accepts ingredients and toppings in one list", () => {
     const parsed = productOnboardingSchema.safeParse({
       name: "Tuyết Trân Châu - M",
       sellingPrice: 35_000,
       ingredientItems: [
         {
-          source: "batch",
-          batchId: preparedIngredientId,
+          ingredientId: milkId,
           quantity: 350,
           unit: "ml",
         },
@@ -90,8 +89,7 @@ describe("product onboarding validator", () => {
       sellingPrice: 30_000,
       ingredientItems: [
         {
-          source: "batch",
-          batchId: preparedIngredientId,
+          ingredientId: milkId,
           quantity: 350,
           unit: "ml",
         },

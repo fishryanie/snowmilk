@@ -115,10 +115,11 @@ export class CommerceStore {
   async settings(session?: ClientSession): Promise<ShopSettings> {
     const doc = await this.db
       .collection<SettingsDoc>("storefront_settings")
-      .findOne({ _id: this.storeId }, { session });
-    if (!doc) return { ...defaultSettings };
-    const { _id: _id, updatedAt: _updated, ...settings } = doc;
-    return settings;
+      .findOne<ShopSettings>(
+        { _id: this.storeId },
+        { session, projection: { _id: 0, updatedAt: 0 } },
+      );
+    return doc ?? { ...defaultSettings };
   }
   async catalog(admin = false, session?: ClientSession) {
     const products = await this.products

@@ -1,7 +1,7 @@
 'use client';
 
 import { OutlineIcon } from '@/components/common/outline-icon';
-import { Button, Layout, Tag } from 'antd';
+import { Button, Layout } from 'antd';
 import { MilkWave, ShopLogo } from '@/components/common/shop-logo';
 import { usePathname } from 'next/navigation';
 import {
@@ -10,12 +10,7 @@ import {
   type PropsWithChildren,
 } from 'react';
 import { DashboardShortcuts, PrimaryNavigation, SectionNavigation } from '@/components/layout/app-navigation';
-import {
-  CurrentAccessProvider,
-  roleLabel,
-  useCurrentAccess,
-} from '@/components/v2/access-context';
-import { resolveNavigation, visibleNavigationAreas } from '@/lib/app-navigation';
+import { resolveNavigation, navigationAreas } from '@/lib/app-navigation';
 import {
   DEFAULT_BUSINESS_PROFILE,
   type BusinessProfile,
@@ -149,29 +144,24 @@ function useSelectDropdownScrollGuard() {
   }, []);
 }
 
-function AuthenticatedShell({
+export function AppShell({
   children,
-  pathname,
-  businessProfile,
-  v2OperationsEnabled,
-  accessEnabled,
+  businessProfile = DEFAULT_BUSINESS_PROFILE,
+  v2OperationsEnabled = false,
 }: PropsWithChildren<{
-  pathname: string;
-  businessProfile: BusinessProfile;
-  v2OperationsEnabled: boolean;
-  accessEnabled: boolean;
+  businessProfile?: BusinessProfile;
+  v2OperationsEnabled?: boolean;
 }>) {
+  const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   useMobileViewportHandling();
   useSelectDropdownScrollGuard();
 
-  const { access, loading, error, can } = useCurrentAccess();
   const current = resolveNavigation(pathname);
   const dashboard = pathname === '/dashboard';
-  const areas = visibleNavigationAreas(v2OperationsEnabled, (permission) => loading || can(permission));
-  const currentArea = areas.find(({ id }) => id === current?.areaId);
+  const currentArea = navigationAreas.find(({ id }) => id === current?.areaId);
   const primaryNavigation = {
-    areas,
+    areas: navigationAreas,
     activeArea: current?.areaId,
     pathname,
     v2Enabled: v2OperationsEnabled,
@@ -209,43 +199,9 @@ function AuthenticatedShell({
             <span className='header-store'>{businessProfile.displayName}</span>
           )}
           {dashboard && <DashboardShortcuts v2Enabled={v2OperationsEnabled} />}
-          {accessEnabled ? (
-            <Tag color={error ? 'error' : 'default'}>
-              {error ? 'Chưa rõ quyền' : roleLabel(access?.role)}
-            </Tag>
-          ) : null}
         </Header>
         <Content className='app-content'>{children}</Content>
       </Layout>
     </Layout>
-  );
-}
-
-export function AppShell({
-  children,
-  businessProfile = DEFAULT_BUSINESS_PROFILE,
-  v2OperationsEnabled = false,
-  authEnforced = false,
-}: PropsWithChildren<{
-  businessProfile?: BusinessProfile;
-  v2OperationsEnabled?: boolean;
-  authEnforced?: boolean;
-}>) {
-  const pathname = usePathname();
-  const accessEnabled = v2OperationsEnabled || authEnforced;
-
-  if (pathname.startsWith('/sign-in')) return children;
-
-  return (
-    <CurrentAccessProvider enabled={accessEnabled}>
-      <AuthenticatedShell
-        pathname={pathname}
-        businessProfile={businessProfile}
-        v2OperationsEnabled={v2OperationsEnabled}
-        accessEnabled={accessEnabled}
-      >
-        {children}
-      </AuthenticatedShell>
-    </CurrentAccessProvider>
   );
 }

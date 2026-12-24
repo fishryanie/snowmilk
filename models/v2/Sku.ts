@@ -1,3 +1,4 @@
+import { operationCollections } from "@/lib/operation-collections";
 import mongoose, { Schema } from "mongoose";
 import {
   activeField,
@@ -6,7 +7,6 @@ import {
   SALES_UNIT_VALUES,
   v2SchemaOptions,
   versionField,
-  V2_COLLECTIONS,
 } from "./helpers";
 
 export const FULFILLMENT_MODES = [
@@ -72,7 +72,7 @@ const SkuSchema = new Schema(
     version: versionField,
     actor: { type: ActorSchema, required: true },
   },
-  v2SchemaOptions(V2_COLLECTIONS.skus),
+  v2SchemaOptions(operationCollections.skus),
 );
 
 SkuSchema.index(

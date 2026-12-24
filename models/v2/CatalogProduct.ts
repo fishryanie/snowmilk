@@ -1,3 +1,4 @@
+import { operationCollections } from "@/lib/operation-collections";
 import mongoose, { Schema } from "mongoose";
 import {
   activeField,
@@ -5,7 +6,6 @@ import {
   LegacySourceSchema,
   v2SchemaOptions,
   versionField,
-  V2_COLLECTIONS,
 } from "./helpers";
 
 const CatalogProductSchema = new Schema(
@@ -43,7 +43,7 @@ const CatalogProductSchema = new Schema(
     version: versionField,
     actor: { type: ActorSchema, required: true },
   },
-  v2SchemaOptions(V2_COLLECTIONS.catalogProducts),
+  v2SchemaOptions(operationCollections.catalogProducts),
 );
 
 CatalogProductSchema.index(

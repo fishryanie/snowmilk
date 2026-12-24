@@ -1,3 +1,4 @@
+import { operationCollections } from "@/lib/operation-collections";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -16,7 +17,6 @@ import {
   DEFAULT_ORGANIZATION,
   LEGACY_BASELINE,
   MIGRATION_VERSION,
-  V2_COLLECTIONS,
 } from "@/lib/v2/constants";
 import {
   validateExplicitCatalogMappings,
@@ -120,16 +120,16 @@ async function buildSourcePlan(db: Db) {
     recipes,
     ingredients,
     sales,
-    milkBatches,
     purchases,
     expenses,
-    equipment,
+    legacyEquipment,
   ] = await Promise.all([
     db.collection("products").find({}).sort({ code: 1, _id: 1 }).toArray(),
     db.collection("recipes").find({}).sort({ code: 1, _id: 1 }).toArray(),
     db.collection("ingredients").find({}).sort({ code: 1, _id: 1 }).toArray(),
-    db.collection("sales").find({}).sort({ saleDate: 1, _id: 1 }).toArray(),
-    db.collection("milkbatches").find({}).sort({ code: 1, _id: 1 }).toArray(),
+    db.collection("revenueentries").find({ financeSourceId: "milk-shop" })
+      .project({ saleDate: 1, cashReceived: 1, bankTransferReceived: 1 })
+      .sort({ saleDate: 1, _id: 1 }).toArray(),
     db.collection("purchases").find({}).sort({ purchaseDate: 1, _id: 1 }).toArray(),
     db.collection("expenses").find({}).sort({ expenseDate: 1, _id: 1 }).toArray(),
     db.collection("equipment").find({}).sort({ purchaseDate: 1, _id: 1 }).toArray(),
@@ -139,11 +139,12 @@ async function buildSourcePlan(db: Db) {
     products,
     recipes,
     ingredients,
-    sales,
-    milkBatches,
+    // A pre-migration backup still uses the original daily receipts.
+    sales: sales.length ? sales : await db.collection("sales").find({}).sort({ saleDate: 1, _id: 1 }).toArray(),
     purchases,
     expenses,
-    equipment,
+    // Account for each historic asset once across the pre- and post-merge layouts.
+    equipment: [...legacyEquipment, ...expenses.filter(row => row.asset?.code)],
     explicitCatalogMappings: await loadMappings(),
   });
 }
@@ -188,7 +189,7 @@ function publicReport(plan: Awaited<ReturnType<typeof buildSourcePlan>>) {
 }
 
 async function currentV2Counts(db: Db, session?: ClientSession) {
-  return Object.values(V2_COLLECTIONS).reduce<Promise<Record<string, number>>>(
+  return Object.values(operationCollections).reduce<Promise<Record<string, number>>>(
     async (promise, collection) => {
       const result = await promise;
       result[collection] = await db
@@ -202,18 +203,18 @@ async function currentV2Counts(db: Db, session?: ClientSession) {
 
 async function ensureIndexes(db: Db) {
   await db
-    .collection(V2_COLLECTIONS.organizations)
+    .collection(operationCollections.organizations)
     .createIndex({ code: 1 }, { unique: true, name: "uq_org_code" });
-  await db.collection(V2_COLLECTIONS.locations).createIndex(
+  await db.collection(operationCollections.locations).createIndex(
     { organizationId: 1, code: 1 },
     { unique: true, name: "uq_location_org_code" },
   );
   for (const [collection, field, name] of [
-    [V2_COLLECTIONS.businessLines, "code", "uq_business_line_org_code"],
-    [V2_COLLECTIONS.categories, "code", "uq_category_org_code"],
-    [V2_COLLECTIONS.catalogProducts, "code", "uq_catalog_product_org_code"],
-    [V2_COLLECTIONS.skus, "code", "uq_sku_org_code"],
-    [V2_COLLECTIONS.inventoryItems, "code", "uq_inventory_item_org_code"],
+    [operationCollections.businessLines, "code", "uq_business_line_org_code"],
+    [operationCollections.categories, "code", "uq_category_org_code"],
+    [operationCollections.catalogProducts, "code", "uq_catalog_product_org_code"],
+    [operationCollections.skus, "code", "uq_sku_org_code"],
+    [operationCollections.inventoryItems, "code", "uq_inventory_item_org_code"],
   ] as const) {
     await db
       .collection(collection)
@@ -222,19 +223,19 @@ async function ensureIndexes(db: Db) {
         { unique: true, name },
       );
   }
-  await db.collection(V2_COLLECTIONS.skuPrices).createIndex(
+  await db.collection(operationCollections.skuPrices).createIndex(
     { organizationId: 1, locationId: 1, skuId: 1, effectiveFrom: 1 },
     { unique: true, name: "uq_sku_price_effective_start" },
   );
-  await db.collection(V2_COLLECTIONS.recipes).createIndex(
+  await db.collection(operationCollections.recipes).createIndex(
     { organizationId: 1, code: 1 },
     { unique: true, name: "uq_recipe_org_code" },
   );
-  await db.collection(V2_COLLECTIONS.recipeVersions).createIndex(
+  await db.collection(operationCollections.recipeVersions).createIndex(
     { organizationId: 1, recipeCode: 1, versionNumber: 1 },
     { unique: true, name: "uq_recipe_version" },
   );
-  await db.collection(V2_COLLECTIONS.recipeVersions).createIndex(
+  await db.collection(operationCollections.recipeVersions).createIndex(
     { organizationId: 1, releaseIdempotencyKey: 1 },
     {
       unique: true,
@@ -242,27 +243,27 @@ async function ensureIndexes(db: Db) {
       name: "uq_recipe_release_idempotency",
     },
   );
-  await db.collection(V2_COLLECTIONS.salesDays).createIndex(
+  await db.collection(operationCollections.salesDays).createIndex(
     { organizationId: 1, locationId: 1, businessDate: 1 },
     { unique: true, name: "uq_sales_day_business_date" },
   );
-  await db.collection(V2_COLLECTIONS.revenueEntries).createIndex(
+  await db.collection(operationCollections.revenueEntries).createIndex(
     { organizationId: 1, idempotencyKey: 1 },
     { unique: true, name: "uq_revenue_entry_idempotency" },
   );
-  await db.collection(V2_COLLECTIONS.dailyRevenueFacts).createIndex(
+  await db.collection(operationCollections.dailyRevenueFacts).createIndex(
     { organizationId: 1, locationId: 1, businessDate: 1 },
     { unique: true, name: "uq_daily_revenue_fact_date" },
   );
-  await db.collection(V2_COLLECTIONS.migrationRuns).createIndex(
+  await db.collection(operationCollections.migrationRuns).createIndex(
     { migrationVersion: 1, runId: 1 },
     { unique: true, name: "uq_migration_version_run" },
   );
-  await db.collection(V2_COLLECTIONS.locations).createIndex(
+  await db.collection(operationCollections.locations).createIndex(
     { organizationId: 1, isActive: 1, name: 1 },
     { name: "ix_location_active_name" },
   );
-  await db.collection(V2_COLLECTIONS.locations).createIndex(
+  await db.collection(operationCollections.locations).createIndex(
     { organizationId: 1, isDefault: 1 },
     {
       unique: true,
@@ -270,55 +271,47 @@ async function ensureIndexes(db: Db) {
       name: "uq_location_default_per_org",
     },
   );
-  await db.collection(V2_COLLECTIONS.memberships).createIndex(
-    { organizationId: 1, userId: 1 },
-    { unique: true, name: "uq_membership_org_user" },
-  );
-  await db.collection(V2_COLLECTIONS.memberships).createIndex(
-    { userId: 1, status: 1, isActive: 1 },
-    { name: "ix_membership_user_status" },
-  );
-  await db.collection(V2_COLLECTIONS.businessLines).createIndex(
+  await db.collection(operationCollections.businessLines).createIndex(
     { organizationId: 1, parentId: 1, sortOrder: 1 },
     { name: "ix_business_line_tree" },
   );
-  await db.collection(V2_COLLECTIONS.categories).createIndex(
+  await db.collection(operationCollections.categories).createIndex(
     { organizationId: 1, parentId: 1, sortOrder: 1 },
     { name: "ix_category_tree" },
   );
-  await db.collection(V2_COLLECTIONS.catalogProducts).createIndex(
+  await db.collection(operationCollections.catalogProducts).createIndex(
     { organizationId: 1, defaultCategoryId: 1, isActive: 1, sortOrder: 1 },
     { name: "ix_catalog_product_category" },
   );
-  await db.collection(V2_COLLECTIONS.skus).createIndex(
+  await db.collection(operationCollections.skus).createIndex(
     { organizationId: 1, businessLineId: 1, isActive: 1, sortOrder: 1 },
     { name: "ix_sku_business_line" },
   );
-  await db.collection(V2_COLLECTIONS.skus).createIndex(
+  await db.collection(operationCollections.skus).createIndex(
     { organizationId: 1, catalogProductId: 1, isActive: 1 },
     { name: "ix_sku_catalog_product" },
   );
-  await db.collection(V2_COLLECTIONS.skuPrices).createIndex(
+  await db.collection(operationCollections.skuPrices).createIndex(
     { organizationId: 1, locationId: 1, skuId: 1, isActive: 1, effectiveTo: 1 },
     { name: "ix_sku_price_current" },
   );
-  await db.collection(V2_COLLECTIONS.inventoryItems).createIndex(
+  await db.collection(operationCollections.inventoryItems).createIndex(
     { organizationId: 1, itemType: 1, isActive: 1, name: 1 },
     { name: "ix_inventory_item_type" },
   );
-  await db.collection(V2_COLLECTIONS.recipes).createIndex(
+  await db.collection(operationCollections.recipes).createIndex(
     { organizationId: 1, skuId: 1, isActive: 1 },
     { name: "ix_recipe_sku_active" },
   );
-  await db.collection(V2_COLLECTIONS.recipeVersions).createIndex(
+  await db.collection(operationCollections.recipeVersions).createIndex(
     { organizationId: 1, skuId: 1, status: 1, isActive: 1 },
     { name: "ix_recipe_version_sku_status" },
   );
-  await db.collection(V2_COLLECTIONS.recipeVersions).createIndex(
+  await db.collection(operationCollections.recipeVersions).createIndex(
     { organizationId: 1, contentHash: 1 },
     { unique: true, name: "uq_recipe_content_hash" },
   );
-  await db.collection(V2_COLLECTIONS.recipeVersions).createIndex(
+  await db.collection(operationCollections.recipeVersions).createIndex(
     { organizationId: 1, configurationIdempotencyKey: 1 },
     {
       unique: true,
@@ -328,11 +321,11 @@ async function ensureIndexes(db: Db) {
       name: "uq_recipe_configuration_idempotency",
     },
   );
-  await db.collection(V2_COLLECTIONS.purchaseReceipts).createIndex(
+  await db.collection(operationCollections.purchaseReceipts).createIndex(
     { organizationId: 1, locationId: 1, receiptCode: 1 },
     { unique: true, name: "uq_purchase_receipt_code" },
   );
-  await db.collection(V2_COLLECTIONS.purchaseReceipts).createIndex(
+  await db.collection(operationCollections.purchaseReceipts).createIndex(
     { organizationId: 1, locationId: 1, idempotencyKey: 1 },
     {
       unique: true,
@@ -340,15 +333,15 @@ async function ensureIndexes(db: Db) {
       name: "uq_purchase_receipt_idempotency",
     },
   );
-  await db.collection(V2_COLLECTIONS.purchaseReceipts).createIndex(
+  await db.collection(operationCollections.purchaseReceipts).createIndex(
     { organizationId: 1, locationId: 1, businessDate: -1, receivedAt: -1 },
     { name: "ix_purchase_receipt_history" },
   );
-  await db.collection(V2_COLLECTIONS.salesDays).createIndex(
+  await db.collection(operationCollections.salesDays).createIndex(
     { organizationId: 1, locationId: 1, status: 1, businessDate: -1 },
     { name: "ix_sales_day_status_date" },
   );
-  await db.collection(V2_COLLECTIONS.salesDays).createIndex(
+  await db.collection(operationCollections.salesDays).createIndex(
     { organizationId: 1, locationId: 1, idempotencyKey: 1 },
     {
       unique: true,
@@ -356,15 +349,15 @@ async function ensureIndexes(db: Db) {
       name: "uq_sales_day_idempotency",
     },
   );
-  await db.collection(V2_COLLECTIONS.revenueEntries).createIndex(
+  await db.collection(operationCollections.revenueEntries).createIndex(
     { organizationId: 1, salesDayId: 1, lineKey: 1, entryType: 1 },
     { unique: true, name: "uq_revenue_entry_sales_line" },
   );
-  await db.collection(V2_COLLECTIONS.revenueEntries).createIndex(
+  await db.collection(operationCollections.revenueEntries).createIndex(
     { organizationId: 1, locationId: 1, businessDate: 1, businessLineId: 1 },
     { name: "ix_revenue_entry_reporting" },
   );
-  await db.collection(V2_COLLECTIONS.revenueEntries).createIndex(
+  await db.collection(operationCollections.revenueEntries).createIndex(
     { organizationId: 1, reversalOfId: 1 },
     {
       unique: true,
@@ -372,37 +365,37 @@ async function ensureIndexes(db: Db) {
       name: "uq_revenue_entry_reversal",
     },
   );
-  await db.collection(V2_COLLECTIONS.dailyRevenueFacts).createIndex(
+  await db.collection(operationCollections.dailyRevenueFacts).createIndex(
     { organizationId: 1, businessDate: 1, "dimensions.dimensionCode": 1 },
     { name: "ix_daily_revenue_fact_dimension" },
   );
-  await db.collection(V2_COLLECTIONS.auditLogs).createIndex(
+  await db.collection(operationCollections.auditLogs).createIndex(
     { organizationId: 1, resourceType: 1, resourceId: 1, occurredAt: -1 },
     { name: "ix_audit_resource_timeline" },
   );
-  await db.collection(V2_COLLECTIONS.auditLogs).createIndex(
+  await db.collection(operationCollections.auditLogs).createIndex(
     { organizationId: 1, "actor.userId": 1, occurredAt: -1 },
     { name: "ix_audit_actor_timeline" },
   );
-  await db.collection(V2_COLLECTIONS.auditLogs).createIndex(
+  await db.collection(operationCollections.auditLogs).createIndex(
     { organizationId: 1, requestId: 1, action: 1, resourceType: 1, resourceId: 1 },
     { unique: true, name: "uq_audit_request_action_resource" },
   );
-  await db.collection(V2_COLLECTIONS.migrationRuns).createIndex(
+  await db.collection(operationCollections.migrationRuns).createIndex(
     { connectionFingerprint: 1, mode: 1, startedAt: -1 },
     { name: "ix_migration_target_history" },
   );
-  await db.collection(V2_COLLECTIONS.migrationRuns).createIndex(
+  await db.collection(operationCollections.migrationRuns).createIndex(
     { migrationVersion: 1, inputChecksum: 1, mappingChecksum: 1, mode: 1 },
     { name: "ix_migration_replay" },
   );
   for (const [collection, name] of [
-    [V2_COLLECTIONS.catalogProducts, "uq_catalog_product_legacy_source"],
-    [V2_COLLECTIONS.skus, "uq_sku_legacy_source"],
-    [V2_COLLECTIONS.recipes, "uq_recipe_legacy_source"],
-    [V2_COLLECTIONS.recipeVersions, "uq_recipe_version_legacy_source"],
-    [V2_COLLECTIONS.inventoryItems, "uq_inventory_item_legacy_source"],
-    [V2_COLLECTIONS.salesDays, "uq_sales_day_legacy_source"],
+    [operationCollections.catalogProducts, "uq_catalog_product_legacy_source"],
+    [operationCollections.skus, "uq_sku_legacy_source"],
+    [operationCollections.recipes, "uq_recipe_legacy_source"],
+    [operationCollections.recipeVersions, "uq_recipe_version_legacy_source"],
+    [operationCollections.inventoryItems, "uq_inventory_item_legacy_source"],
+    [operationCollections.salesDays, "uq_sales_day_legacy_source"],
   ] as const) {
     await db.collection(collection).createIndex(
       {
@@ -451,11 +444,11 @@ async function upsertOne(
 }
 
 async function readAppliedMigrationSnapshot(db: Db, session?: ClientSession) {
-  const organization = await db.collection(V2_COLLECTIONS.organizations).findOne({
+  const organization = await db.collection(operationCollections.organizations).findOne({
     code: DEFAULT_ORGANIZATION.code,
   }, { session });
   if (!organization) throw new Error("Không tìm thấy organization v2 để đối soát.");
-  const location = await db.collection(V2_COLLECTIONS.locations).findOne({
+  const location = await db.collection(operationCollections.locations).findOne({
     organizationId: organization._id,
     code: DEFAULT_LOCATION.code,
   }, { session });
@@ -468,16 +461,16 @@ async function readAppliedMigrationSnapshot(db: Db, session?: ClientSession) {
   };
   const [salesDays, revenueEntries] = await Promise.all([
     db
-      .collection(V2_COLLECTIONS.salesDays)
+      .collection(operationCollections.salesDays)
       .find(legacyFilter, { session })
       .toArray(),
     db
-      .collection(V2_COLLECTIONS.revenueEntries)
+      .collection(operationCollections.revenueEntries)
       .find(legacyFilter, { session })
       .toArray(),
   ]);
   const migratedSalesDayIds = salesDays.map(({ _id }) => _id);
-  const dailyFacts = await db.collection(V2_COLLECTIONS.dailyRevenueFacts).find({
+  const dailyFacts = await db.collection(operationCollections.dailyRevenueFacts).find({
     organizationId: organization._id,
     locationId: location._id,
     salesDayId: { $in: migratedSalesDayIds },
@@ -535,21 +528,21 @@ function plannedTargetCounts(
     ...plan.seeds.healthyBreakfast.inventoryItems.map(({ code }) => code),
   ]);
   return {
-    [V2_COLLECTIONS.organizations]: 1,
-    [V2_COLLECTIONS.locations]: 1,
-    [V2_COLLECTIONS.businessLines]: plan.seeds.businessLines.length,
-    [V2_COLLECTIONS.categories]: plan.seeds.categories.length,
-    [V2_COLLECTIONS.catalogProducts]: plan.catalog.catalogProducts.length + 1,
-    [V2_COLLECTIONS.skus]: plan.catalog.skus.length + 1,
-    [V2_COLLECTIONS.skuPrices]: plan.catalog.skuPrices.length + 1,
-    [V2_COLLECTIONS.inventoryItems]: inventoryCodes.size,
-    [V2_COLLECTIONS.recipes]: plan.recipeBackfill.recipes.length + 1,
-    [V2_COLLECTIONS.recipeVersions]:
+    [operationCollections.organizations]: 1,
+    [operationCollections.locations]: 1,
+    [operationCollections.businessLines]: plan.seeds.businessLines.length,
+    [operationCollections.categories]: plan.seeds.categories.length,
+    [operationCollections.catalogProducts]: plan.catalog.catalogProducts.length + 1,
+    [operationCollections.skus]: plan.catalog.skus.length + 1,
+    [operationCollections.skuPrices]: plan.catalog.skuPrices.length + 1,
+    [operationCollections.inventoryItems]: inventoryCodes.size,
+    [operationCollections.recipes]: plan.recipeBackfill.recipes.length + 1,
+    [operationCollections.recipeVersions]:
       plan.recipeBackfill.recipeVersions.length + 1,
-    [V2_COLLECTIONS.salesDays]: plan.sales.salesDays.length,
-    [V2_COLLECTIONS.revenueEntries]: plan.sales.revenueEntries.length,
-    [V2_COLLECTIONS.dailyRevenueFacts]: plan.sales.dailyRevenueFacts.length,
-    [V2_COLLECTIONS.migrationRuns]: 1,
+    [operationCollections.salesDays]: plan.sales.salesDays.length,
+    [operationCollections.revenueEntries]: plan.sales.revenueEntries.length,
+    [operationCollections.dailyRevenueFacts]: plan.sales.dailyRevenueFacts.length,
+    [operationCollections.migrationRuns]: 1,
   } as Record<string, number>;
 }
 
@@ -567,13 +560,13 @@ function migrationRunCounts(
       collectionName,
       before: beforeCount,
       read:
-        collectionName === V2_COLLECTIONS.catalogProducts
+        collectionName === operationCollections.catalogProducts
           ? plan.sourceCounts.products
-          : collectionName === V2_COLLECTIONS.recipeVersions
+          : collectionName === operationCollections.recipeVersions
             ? plan.sourceCounts.recipes
-            : collectionName === V2_COLLECTIONS.inventoryItems
+            : collectionName === operationCollections.inventoryItems
               ? plan.sourceCounts.ingredients
-              : collectionName === V2_COLLECTIONS.salesDays
+              : collectionName === operationCollections.salesDays
                 ? plan.sourceCounts.sales
                 : 0,
       inserted,
@@ -597,7 +590,7 @@ async function applyPlan(
   const before = await currentV2Counts(db);
   const runId = `apply-${plan.checksum.slice(0, 20)}`;
   await ensureIndexes(db);
-  const alreadySucceeded = await db.collection(V2_COLLECTIONS.migrationRuns).findOne({
+  const alreadySucceeded = await db.collection(operationCollections.migrationRuns).findOne({
     migrationVersion: MIGRATION_VERSION,
     runId,
     mode: "apply",
@@ -641,7 +634,7 @@ async function applyPlan(
       const now = startedDate();
       const organization = await upsertOne(
         db,
-        V2_COLLECTIONS.organizations,
+        operationCollections.organizations,
         { code: DEFAULT_ORGANIZATION.code },
         {
           code: DEFAULT_ORGANIZATION.code,
@@ -662,7 +655,7 @@ async function applyPlan(
       const organizationId = organization._id;
       const location = await upsertOne(
         db,
-        V2_COLLECTIONS.locations,
+        operationCollections.locations,
         { organizationId, code: DEFAULT_LOCATION.code },
         {
           organizationId,
@@ -685,7 +678,7 @@ async function applyPlan(
           : null;
         const line = await upsertOne(
           db,
-          V2_COLLECTIONS.businessLines,
+          operationCollections.businessLines,
           { organizationId, code: seed.code },
           {
             organizationId,
@@ -709,7 +702,7 @@ async function applyPlan(
       for (const seed of plan.seeds.categories) {
         const category = await upsertOne(
           db,
-          V2_COLLECTIONS.categories,
+          operationCollections.categories,
           { organizationId, code: seed.code },
           {
             organizationId,
@@ -737,7 +730,7 @@ async function applyPlan(
           "legacySourceIds" in source ? source.legacySourceIds[0] : null;
         const product = await upsertOne(
           db,
-          V2_COLLECTIONS.catalogProducts,
+          operationCollections.catalogProducts,
           { organizationId, code: source.code },
           {
             organizationId,
@@ -769,7 +762,7 @@ async function applyPlan(
       const skuIds = new Map<string, ObjectId>();
       const inventoryItemIds = new Map<string, ObjectId>();
       for (const source of plan.catalog.skus) {
-        const existingSku = await db.collection(V2_COLLECTIONS.skus).findOne(
+        const existingSku = await db.collection(operationCollections.skus).findOne(
           { organizationId, code: source.code },
           { session },
         );
@@ -778,7 +771,7 @@ async function applyPlan(
         if (source.fulfillment === "preproduced") {
           const outputItem = await upsertOne(
             db,
-            V2_COLLECTIONS.inventoryItems,
+            operationCollections.inventoryItems,
             { organizationId, code: `FG-${source.code}` },
             {
               organizationId,
@@ -799,7 +792,7 @@ async function applyPlan(
         }
         const sku = await upsertOne(
           db,
-          V2_COLLECTIONS.skus,
+          operationCollections.skus,
           { organizationId, code: source.code },
           {
             _id: skuId,
@@ -840,7 +833,7 @@ async function applyPlan(
       for (const item of plan.recipeBackfill.inventoryItems) {
         const inventory = await upsertOne(
           db,
-          V2_COLLECTIONS.inventoryItems,
+          operationCollections.inventoryItems,
           { organizationId, code: item.code },
           {
             organizationId,
@@ -865,7 +858,7 @@ async function applyPlan(
         const skuId = requireResolvedId(skuIds, String(item.skuCode), "recipe SKU");
         const inventory = await upsertOne(
           db,
-          V2_COLLECTIONS.inventoryItems,
+          operationCollections.inventoryItems,
           { organizationId, code: item.code },
           {
             organizationId,
@@ -885,7 +878,7 @@ async function applyPlan(
       }
 
       const healthy = plan.seeds.healthyBreakfast;
-      const existingHealthySku = await db.collection(V2_COLLECTIONS.skus).findOne(
+      const existingHealthySku = await db.collection(operationCollections.skus).findOne(
         { organizationId, code: healthy.sku.code },
         { session },
       );
@@ -895,7 +888,7 @@ async function applyPlan(
         const isFinished = item.kind === "finished_good";
         const inventory = await upsertOne(
           db,
-          V2_COLLECTIONS.inventoryItems,
+          operationCollections.inventoryItems,
           { organizationId, code: item.code },
           {
             organizationId,
@@ -919,7 +912,7 @@ async function applyPlan(
       );
       const healthySku = await upsertOne(
         db,
-        V2_COLLECTIONS.skus,
+        operationCollections.skus,
         { organizationId, code: healthy.sku.code },
         {
           _id: healthySkuId,
@@ -965,7 +958,7 @@ async function applyPlan(
         const skuId = requireResolvedId(skuIds, price.skuCode, "SKU price");
         await upsertOne(
           db,
-          V2_COLLECTIONS.skuPrices,
+          operationCollections.skuPrices,
           {
             organizationId,
             locationId: null,
@@ -1006,7 +999,7 @@ async function applyPlan(
         );
         const recipe = await upsertOne(
           db,
-          V2_COLLECTIONS.recipes,
+          operationCollections.recipes,
           { organizationId, code: logicalRecipe.code },
           body,
           now,
@@ -1017,7 +1010,7 @@ async function applyPlan(
       const healthyRecipeSeed = healthy.recipe;
       const healthyRecipe = await upsertOne(
         db,
-        V2_COLLECTIONS.recipes,
+        operationCollections.recipes,
         { organizationId, code: healthyRecipeSeed.code },
         {
           organizationId,
@@ -1083,7 +1076,7 @@ async function applyPlan(
         );
         const version = await upsertOne(
           db,
-          V2_COLLECTIONS.recipeVersions,
+          operationCollections.recipeVersions,
           {
             organizationId,
             recipeCode,
@@ -1094,13 +1087,13 @@ async function applyPlan(
         );
         const versionId = version._id as ObjectId;
         await linkCurrentVersion(
-          V2_COLLECTIONS.recipes,
+          operationCollections.recipes,
           recipeId,
           "currentVersionId",
           versionId,
         );
         await linkCurrentVersion(
-          V2_COLLECTIONS.skus,
+          operationCollections.skus,
           skuId,
           "currentRecipeVersionId",
           versionId,
@@ -1169,7 +1162,7 @@ async function applyPlan(
       };
       await upsertOne(
         db,
-        V2_COLLECTIONS.recipeVersions,
+        operationCollections.recipeVersions,
         {
           organizationId,
           recipeCode: recipeSeed.recipeCode,
@@ -1199,7 +1192,7 @@ async function applyPlan(
         );
         const salesDay = await upsertOne(
           db,
-          V2_COLLECTIONS.salesDays,
+          operationCollections.salesDays,
           { organizationId, locationId, businessDate: sale.businessDate },
           materializedSalesDay,
           now,
@@ -1212,7 +1205,7 @@ async function applyPlan(
         for (const entry of postings.revenueEntries) {
           await upsertOne(
             db,
-            V2_COLLECTIONS.revenueEntries,
+            operationCollections.revenueEntries,
             {
               organizationId,
               idempotencyKey: entry.idempotencyKey,
@@ -1223,7 +1216,7 @@ async function applyPlan(
         }
         await upsertOne(
           db,
-          V2_COLLECTIONS.dailyRevenueFacts,
+          operationCollections.dailyRevenueFacts,
           { organizationId, locationId, businessDate: sale.businessDate },
           postings.dailyRevenueFact,
           now,
@@ -1233,7 +1226,7 @@ async function applyPlan(
       const confirmationTokenHash = createHash("sha256")
         .update(options.confirmation ?? "")
         .digest("hex");
-      await db.collection(V2_COLLECTIONS.migrationRuns).updateOne(
+      await db.collection(operationCollections.migrationRuns).updateOne(
         { migrationVersion: MIGRATION_VERSION, runId },
         {
           $setOnInsert: {
@@ -1267,7 +1260,7 @@ async function applyPlan(
         },
         { upsert: true, session },
       );
-      const runReceipt = await db.collection(V2_COLLECTIONS.migrationRuns).findOne(
+      const runReceipt = await db.collection(operationCollections.migrationRuns).findOne(
         { migrationVersion: MIGRATION_VERSION, runId },
         { session },
       );
@@ -1293,7 +1286,7 @@ async function applyPlan(
       assertReconciliationMatches(transactionReconciliation);
       const finishedAt = startedDate();
       const counts = migrationRunCounts(plan, before, transactionAfter);
-      await db.collection(V2_COLLECTIONS.migrationRuns).updateOne(
+      await db.collection(operationCollections.migrationRuns).updateOne(
         { migrationVersion: MIGRATION_VERSION, runId, mode: "apply" },
         {
           $set: {

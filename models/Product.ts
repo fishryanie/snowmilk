@@ -17,17 +17,8 @@ const ProductPackagingItemSchema = new Schema(
 
 const ProductIngredientItemSchema = new Schema(
   {
-    source: {
-      type: String,
-      enum: ["batch", "ingredient"],
-      required: true,
-    },
-    batchType: { type: String, enum: ["milk_base", "topping"] },
-    batchId: { type: Schema.Types.ObjectId, ref: "MilkBatch" },
-    ingredientId: { type: Schema.Types.ObjectId, ref: "Ingredient" },
-    batchCode: { type: String, trim: true },
+    ingredientId: { type: Schema.Types.ObjectId, ref: "Ingredient", required: true },
     ingredientCode: { type: String, trim: true },
-    batchName: { type: String, trim: true },
     itemName: { type: String, required: true, trim: true },
     quantity: { type: Number, min: 0, required: true },
     unit: { type: String, required: true, trim: true },
@@ -52,8 +43,7 @@ const ProductSchema = new Schema(
     },
     toppingIngredientId: { type: Schema.Types.ObjectId, ref: "Ingredient" },
     sizeId: { type: Schema.Types.ObjectId, ref: "ProductSize" },
-    milkBatchId: { type: Schema.Types.ObjectId, ref: "MilkBatch" },
-    recipeId: { type: Schema.Types.ObjectId, ref: "Recipe", index: true },
+    recipeId: { type: Schema.Types.ObjectId, index: true },
     recipeCode: { type: String, trim: true },
     recipeName: { type: String, trim: true },
     productMode: {
@@ -62,8 +52,6 @@ const ProductSchema = new Schema(
       default: "legacy",
       index: true,
     },
-    milkBatchCode: { type: String, trim: true },
-    milkBatchName: { type: String, trim: true },
     toppingName: { type: String, trim: true },
     sizeName: { type: String, trim: true },
     milkMl: { type: Number, min: 0, default: 0 },
@@ -73,9 +61,9 @@ const ProductSchema = new Schema(
     recipeCost: { type: Number, min: 0, default: 0 },
     toppingCost: { type: Number, min: 0, default: 0 },
     ingredientItems: { type: [ProductIngredientItemSchema], default: [] },
-    toppingItems: { type: [ProductIngredientItemSchema], default: [] },
     packagingCost: { type: Number, min: 0, default: 0 },
     packagingItems: { type: [ProductPackagingItemSchema], default: [] },
+    extraCost: { type: Number, min: 0, default: 0 },
     overheadCost: { type: Number, min: 0, default: 0 },
     variableCost: { type: Number, min: 0, default: 0 },
     allocatedFixedCost: { type: Number, min: 0, default: 0 },
@@ -95,7 +83,7 @@ const cachedProductModel = mongoose.models.Product;
 if (
   process.env.NODE_ENV !== "production" &&
   cachedProductModel &&
-  (!cachedProductModel.schema.path("recipeId") ||
+  (!cachedProductModel.schema.path("extraCost") ||
     !cachedProductModel.schema.path("ingredientItems") ||
     !cachedProductModel.schema.path("groupName"))
 ) {

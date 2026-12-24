@@ -25,7 +25,6 @@ import {
 } from 'antd';
 import { useMemo, useRef, useState } from 'react';
 import { PageHeader } from '@/components/common/page-header';
-import { useCurrentAccess } from '@/components/v2/access-context';
 import {
   businessDateToday,
   errorText,
@@ -105,7 +104,6 @@ function kindLabel(kind: string) {
 
 export function PurchaseReceivingWorkspace() {
   const { message } = App.useApp();
-  const { can, loading: accessLoading, error: accessError } = useCurrentAccess();
   const [supplierName, setSupplierName] = useState('');
   const [supplierContact, setSupplierContact] = useState('');
   const [businessDate, setBusinessDate] = useState(businessDateToday);
@@ -116,12 +114,8 @@ export function PurchaseReceivingWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const pendingRequest = useRef<PendingIdempotencyRequest>(null);
 
-  const canRead = can('purchases:read');
-  const canReceive = can('purchases:write');
-
-  const enabled = !accessLoading && canRead;
-  const catalog = useApiQuery<PurchaseItemsResponse>(enabled ? '/api/v2/catalog/purchase-items' : null);
-  const history = useApiQuery<ReceiptResponse>(enabled ? '/api/v2/purchase-receipts' : null);
+  const catalog = useApiQuery<PurchaseItemsResponse>('/api/v2/catalog/purchase-items');
+  const history = useApiQuery<ReceiptResponse>('/api/v2/purchase-receipts');
   const receipts = history.data?.receipts ?? [];
   const items = useMemo(() => {
     const unique = new Map<string, PurchaseItemOption>();
@@ -130,7 +124,7 @@ export function PurchaseReceivingWorkspace() {
     }
     return [...unique.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, 'vi'));
   }, [catalog.data]);
-  const loading = accessLoading || catalog.loading || history.loading;
+  const loading = catalog.loading || history.loading;
   const loadError = catalog.error || history.error
     ? errorText(catalog.error ?? history.error, 'Không tải được danh mục hoặc lịch sử nhập hàng.') : null;
   function refreshData() {
@@ -235,32 +229,12 @@ export function PurchaseReceivingWorkspace() {
             onClick={() => {
               refreshData();
             }}
-            disabled={!canRead}
           >
             Làm mới
           </Button>
         }
       />
 
-      {accessError ? (
-        <Alert type='error' showIcon title='Không xác minh được quyền nhập hàng' description={accessError} />
-      ) : null}
-      {!accessLoading && !canRead ? (
-        <Alert
-          type='warning'
-          showIcon
-          title='Bạn không có quyền xem nhập hàng'
-          description='Tài khoản hiện tại không có quyền purchases:read.'
-        />
-      ) : null}
-      {!accessLoading && canRead && !canReceive ? (
-        <Alert
-          type='info'
-          showIcon
-          title='Chế độ chỉ xem'
-          description='Bạn có thể xem lịch sử phiếu nhập nhưng không có quyền ghi nhận hàng mới.'
-        />
-      ) : null}
       {error || loadError ? (
         <Alert
           type='error'
@@ -272,11 +246,10 @@ export function PurchaseReceivingWorkspace() {
         />
       ) : null}
 
-      {(loading && canRead) || accessLoading ? (
+      {loading ? (
         <Card className='surface-card'><Skeleton active paragraph={{ rows: 12 }} /></Card>
-      ) : canRead ? (
+      ) : (
         <>
-          {canReceive ? (
           <Card className='surface-card' title='Thông tin nhận hàng'>
             <div className='v2-form-grid'>
               <label className='v2-field'>
@@ -326,9 +299,6 @@ export function PurchaseReceivingWorkspace() {
             </div>
           </Card>
 
-          ) : null}
-
-          {canReceive ? (
           <section aria-labelledby='purchase-lines-title' className='v2-stack'>
             <div className='v2-section-heading'>
               <div>
@@ -426,7 +396,6 @@ export function PurchaseReceivingWorkspace() {
             </div>
           </section>
 
-          ) : null}
 
           <Card className='surface-card v2-purchase-history' title='Phiếu nhập gần đây'>
             {receipts.length === 0 ? (
@@ -456,7 +425,6 @@ export function PurchaseReceivingWorkspace() {
             )}
           </Card>
 
-          {canReceive ? (
           <div className='v2-mobile-action-dock v2-desktop-submit-bar' aria-label='Ghi phiếu nhập'>
             <div>
               <Text type='secondary'>{formatNumber(completeLines.length)} dòng hợp lệ</Text>
@@ -479,9 +447,8 @@ export function PurchaseReceivingWorkspace() {
               Ghi phiếu
             </Button>
           </div>
-          ) : null}
         </>
-      ) : null}
+      )}
     </div>
   );
 }

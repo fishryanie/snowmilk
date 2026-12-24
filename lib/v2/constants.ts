@@ -96,26 +96,6 @@ export const CATEGORY_SEEDS = [
   },
 ] as const;
 
-export const V2_COLLECTIONS = {
-  organizations: "v2_organizations",
-  locations: "v2_locations",
-  memberships: "v2_memberships",
-  businessLines: "v2_business_lines",
-  categories: "v2_categories",
-  catalogProducts: "v2_catalog_products",
-  skus: "v2_skus",
-  skuPrices: "v2_sku_prices",
-  purchaseReceipts: "v2_purchase_receipts",
-  recipes: "v2_recipes",
-  inventoryItems: "v2_inventory_items",
-  recipeVersions: "v2_recipe_versions",
-  salesDays: "v2_sales_days",
-  revenueEntries: "v2_revenue_entries",
-  dailyRevenueFacts: "v2_daily_revenue_facts",
-  auditLogs: "v2_audit_logs",
-  migrationRuns: "v2_migration_runs",
-} as const;
-
 export const LEGACY_BASELINE = {
   fromBusinessDate: "2026-07-22",
   toBusinessDate: "2026-08-11",
@@ -137,7 +117,6 @@ export const LEGACY_SOURCE_COUNT_BASELINE = {
   recipes: 2,
   ingredients: 19,
   sales: 20,
-  milkBatches: 3,
   purchases: 144,
   expenses: 19,
   equipment: 21,

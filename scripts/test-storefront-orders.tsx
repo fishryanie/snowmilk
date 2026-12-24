@@ -7,12 +7,9 @@ const React = await import('react');
 const { act } = React;
 const { createRoot } = await import('react-dom/client');
 const { App } = await import('antd');
-const { CurrentAccessProvider } = await import('../components/v2/access-context');
 const { OnlineOrders } = await import('../components/storefront/online-orders');
-const { mutate } = await import('swr');
 const originalFetch = globalThis.fetch;
 const requests: Array<{ url: string; method: string; body: unknown }> = [];
-let writable = true;
 let rows = [{
   id: '507f1f77bcf86cd799439011', code: 'ORDER1', status: 'preparing', createdAt: '2026-10-22T00:00:00Z',
   customer: { name: 'Khách thử', phone: '0900000000' }, total: 60_000,
@@ -31,9 +28,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
   requests.push({ url, method, body });
   let data: unknown;
-  if (url === '/api/v2/auth/me') {
-    data = { userId: 'test', role: writable ? 'owner' : 'viewer', organizationId: 'test-shop', permissions: writable ? ['sales:read', 'sales:write'] : ['sales:read'] };
-  } else if (method === 'POST') {
+  if (method === 'POST') {
     if (url.endsWith('/delete')) rows = [];
     else rows = rows.map(row => ({ ...row, status: body.status }));
     data = { saved: true };
@@ -66,7 +61,7 @@ async function confirm() {
 const detailRequests = () => requests.filter(r => r.method === 'GET' && r.url === `/api/storefront-admin/orders/${initialRow.id}`);
 
 try {
-  await act(async () => root.render(<App><CurrentAccessProvider><OnlineOrders /></CurrentAccessProvider></App>));
+  await act(async () => root.render(<App><OnlineOrders /></App>));
   await settle();
   assert.deepEqual(Array.from(container.querySelectorAll('thead th')).map(th => th.textContent), ['Mã đơn hàng', 'Ngày đặt', 'Tổng tiền', 'Tên', 'SĐT', 'Trạng thái', 'Xóa', 'Hủy đơn', 'Chi tiết']);
   assert.equal(detailRequests().length, 0);
@@ -116,14 +111,7 @@ try {
   assert.ok(requests.some(r => r.url.endsWith('/delete') && r.method === 'POST'));
   assert.ok(!container.textContent?.includes(initialRow.code));
 
-  rows = [initialRow];
-  writable = false;
-  await act(async () => { await mutate('/api/v2/auth/me'); await mutate('/api/storefront-admin/orders?'); });
-  await settle();
-  assert.equal(button(`Xóa đơn ${initialRow.code}`).disabled, true);
-  assert.equal(button(`Hủy đơn ${initialRow.code}`).disabled, true);
-  assert.equal(button(`Xem chi tiết đơn ${initialRow.code}`).disabled, false);
-  console.log(JSON.stringify({ passed: 9, lazyDetailRequests: 1, productImages: 0 }));
+  console.log(JSON.stringify({ passed: 8, lazyDetailRequests: 1, productImages: 0 }));
 } finally {
   await act(async () => root.unmount());
   globalThis.fetch = originalFetch;

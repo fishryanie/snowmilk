@@ -1,3 +1,4 @@
+import { operationCollections } from "@/lib/operation-collections";
 import mongoose, { Schema } from "mongoose";
 import {
   ActorSchema,
@@ -12,7 +13,6 @@ import {
   v2SchemaOptions,
   versionField,
   vndField,
-  V2_COLLECTIONS,
 } from "./helpers";
 
 const RevenueEntrySchema = new Schema(
@@ -132,7 +132,7 @@ const RevenueEntrySchema = new Schema(
     version: { ...versionField, immutable: true },
     actor: { type: ActorSchema, required: true, immutable: true },
   },
-  v2SchemaOptions(V2_COLLECTIONS.revenueEntries),
+  v2SchemaOptions(operationCollections.revenueEntries),
 );
 
 RevenueEntrySchema.index(

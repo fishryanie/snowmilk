@@ -2,13 +2,13 @@ import { dailyClosingsFromWorkbook } from "@/lib/sales-import";
 import { connectMongo } from "@/lib/mongodb";
 import type { ParsedWorkbook } from "@/lib/excel/mapper";
 import { importSummary } from "@/lib/excel/mapper";
-import { Equipment } from "@/models/Equipment";
+import { facilityExpense } from "@/lib/facility-expense";
+import { Expense } from "@/models/Expense";
 import { ImportLog } from "@/models/ImportLog";
 import { Ingredient } from "@/models/Ingredient";
-import { MilkBatch } from "@/models/MilkBatch";
 import { Product } from "@/models/Product";
 import { Purchase } from "@/models/Purchase";
-import { Sale } from "@/models/Sale";
+import { Revenue } from "@/models/Revenue";
 import { ProductSize } from "@/models/Size";
 import {
   recalculateIngredientAverages,
@@ -32,11 +32,16 @@ export async function persistWorkbook(
   fileName: string,
 ) {
   const sales = dailyClosingsFromWorkbook(parsed.sales);
+  const assets = parsed.equipment.map(facilityExpense);
   await connectMongo();
 
   await Promise.all([
-    parsed.equipment.length
-      ? Equipment.bulkWrite(upserts(parsed.equipment, "code"), { ordered: false })
+    assets.length
+      ? Expense.bulkWrite(assets.map(asset => ({ updateOne: {
+          filter: { "asset.code": asset.asset.code },
+          update: { $setOnInsert: asset },
+          upsert: true,
+        } })), { ordered: false })
       : null,
     parsed.sizes.length
       ? ProductSize.bulkWrite(upserts(parsed.sizes, "code"), { ordered: false })
@@ -50,14 +55,11 @@ export async function persistWorkbook(
     parsed.purchases.length
       ? Purchase.bulkWrite(upserts(parsed.purchases, "legacyId"), { ordered: false })
       : null,
-    parsed.milkBatches.length
-      ? MilkBatch.bulkWrite(upserts(parsed.milkBatches, "code"), { ordered: false })
-      : null,
     sales.length
-      ? Sale.bulkWrite(sales.map(record => ({ updateOne: {
-          filter: { saleDate: record.saleDate },
+      ? Revenue.bulkWrite(sales.map(record => ({ updateOne: {
+          filter: { saleDate: record.saleDate, financeSourceId: "milk-shop" },
           // Re-importing a workbook must not overwrite a manually closed day.
-          update: { $setOnInsert: record }, upsert: true,
+          update: { $setOnInsert: { ...record, financeScope: "business" } }, upsert: true,
         } })), { ordered: false })
       : null,
   ]);

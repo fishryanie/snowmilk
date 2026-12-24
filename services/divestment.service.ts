@@ -13,12 +13,12 @@ import {
   ownerCapitalPurchaseFilter,
 } from "@/lib/purchase-funding";
 import { Divestment } from "@/models/Divestment";
-import { Equipment } from "@/models/Equipment";
+import { assetFilter } from "@/lib/facility-expense";
 import { Expense } from "@/models/Expense";
 import { paidExpenseFilter } from "@/lib/expense-payment-status";
 import { businessExpenseFilter } from "@/lib/finance";
 import { Purchase } from "@/models/Purchase";
-import { Sale } from "@/models/Sale";
+import { Revenue } from "@/models/Revenue";
 
 type ClaimInput = {
   withdrawalDate: Date;
@@ -47,13 +47,15 @@ type PurchaseRecord = {
 
 type EquipmentRecord = {
   _id: unknown;
-  purchaseDate: Date;
-  code?: string;
-  name?: string;
-  category?: string;
-  quantity?: number;
-  unitPrice?: number;
-  totalAmount?: number;
+  expenseDate: Date;
+  description: string;
+  amount: number;
+  asset: {
+    code: string;
+    category?: string;
+    quantity?: number;
+    unitPrice?: number;
+  };
   fundingSource?: string | null;
 };
 
@@ -102,7 +104,7 @@ async function buildClaimContext() {
   await connectMongo();
   const [sales, purchases, equipment, expenses, divestments] =
     await Promise.all([
-      Sale.find({})
+      Revenue.find({ financeSourceId: "milk-shop" })
         .select("saleDate cashReceived bankTransferReceived")
         .lean<SaleRecord[]>(),
       Purchase.find({})
@@ -110,12 +112,12 @@ async function buildClaimContext() {
           "purchaseDate itemCode itemName category purchaseUnit packageCount actualPackagePrice totalAmount fundingSource",
         )
         .lean<PurchaseRecord[]>(),
-      Equipment.find({})
+      Expense.find(assetFilter)
         .select(
-          "purchaseDate code name category quantity unitPrice totalAmount fundingSource",
+          "expenseDate description asset amount fundingSource",
         )
         .lean<EquipmentRecord[]>(),
-      Expense.find({ ...businessExpenseFilter, ...paidExpenseFilter })
+      Expense.find({ ...businessExpenseFilter, ...paidExpenseFilter, "asset.code": { $exists: false } })
         .select("amount fundingSource")
         .lean<ExpenseRecord[]>(),
       Divestment.find({})
@@ -142,7 +144,7 @@ async function buildClaimContext() {
     })),
     equipment: equipment.map((item) => ({
       id: String(item._id),
-      amount: safeAmount(item.totalAmount),
+      amount: safeAmount(item.amount),
       fundingSource: item.fundingSource,
     })),
     claims: divestments.flatMap((divestment) =>
@@ -175,7 +177,7 @@ async function buildClaimContext() {
     .reduce((sum, expense) => sum + safeAmount(expense.amount), 0);
   const salesFundedEquipmentTotal = equipment
     .filter((item) => item.fundingSource === "sales_revenue")
-    .reduce((sum, item) => sum + safeAmount(item.totalAmount), 0);
+    .reduce((sum, item) => sum + safeAmount(item.amount), 0);
   const businessCash = calculateBusinessCashBalance(
     totalRevenue,
     salesFundedPurchaseTotal,
@@ -208,17 +210,17 @@ async function buildClaimContext() {
     .filter(isOwnerFundedInvestment)
     .map((item) => {
       const sourceId = String(item._id);
-      const amount = safeAmount(item.totalAmount);
-      const quantity = safeAmount(item.quantity) || 1;
-      const unitPrice = safeAmount(item.unitPrice) || amount / quantity;
+      const amount = safeAmount(item.amount);
+      const quantity = safeAmount(item.asset.quantity) || 1;
+      const unitPrice = safeAmount(item.asset.unitPrice) || amount / quantity;
       return {
         key: divestmentClaimKey("equipment", sourceId),
         sourceType: "equipment",
         sourceId,
-        code: String(item.code ?? ""),
-        name: String(item.name ?? "Tài sản"),
-        category: String(item.category ?? ""),
-        purchaseDate: dateIso(item.purchaseDate),
+        code: item.asset.code,
+        name: item.description,
+        category: String(item.asset.category ?? ""),
+        purchaseDate: dateIso(item.expenseDate),
         quantity,
         unit: "món",
         unitPrice,
@@ -342,8 +344,9 @@ export async function createDivestmentClaim(input: ClaimInput) {
       ),
       Promise.allSettled(
         equipmentIds.map((equipmentId) =>
-          Equipment.findOneAndUpdate(
+          Expense.findOneAndUpdate(
             {
+              ...assetFilter,
               _id: equipmentId,
               ...ownerCapitalPurchaseFilter(),
             },
@@ -395,8 +398,9 @@ export async function createDivestmentClaim(input: ClaimInput) {
             },
             { $set: { fundingSource: "owner_capital" } },
           ).catch(() => undefined),
-          Equipment.updateMany(
+          Expense.updateMany(
             {
+              ...assetFilter,
               _id: { $in: changedEquipmentIds },
               fundingSource: "sales_revenue",
             },
@@ -440,7 +444,8 @@ export async function deleteDivestmentClaim(id: string) {
           .lean()
       : [],
     equipmentIds.length > 0
-      ? Equipment.find({
+      ? Expense.find({
+          ...assetFilter,
           _id: { $in: equipmentIds },
           fundingSource: "sales_revenue",
         })
@@ -467,8 +472,9 @@ export async function deleteDivestmentClaim(id: string) {
           )
         : Promise.resolve(),
       restoredEquipmentIds.length > 0
-        ? Equipment.updateMany(
+        ? Expense.updateMany(
             {
+              ...assetFilter,
               _id: { $in: restoredEquipmentIds },
               fundingSource: "sales_revenue",
             },
@@ -486,8 +492,9 @@ export async function deleteDivestmentClaim(id: string) {
         },
         { $set: { fundingSource: "sales_revenue" } },
       ).catch(() => undefined),
-      Equipment.updateMany(
+      Expense.updateMany(
         {
+          ...assetFilter,
           _id: { $in: restoredEquipmentIds },
           fundingSource: "owner_capital",
         },

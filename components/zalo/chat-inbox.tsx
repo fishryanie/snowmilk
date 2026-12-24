@@ -9,7 +9,7 @@ import type { ConversationList, SettingsResponse } from '@/lib/zalo/types';
 import { Conversation } from './conversation';
 import { ChatStatus } from './chat-status';
 import { ChatError } from './shared';
-import { chatStamp, useZaloReadUrl } from './api';
+import { chatStamp, zaloReadUrl } from './api';
 
 export function ChatInbox() {
   const [selected, setSelected] = useState<string | null>(null);
@@ -17,8 +17,8 @@ export function ChatInbox() {
   const params = new URLSearchParams({ q: filter.q });
   if (filter.paused) params.set('paused', '1');
   if (filter.cursors.length) params.set('before', filter.cursors[filter.cursors.length - 1]);
-  const query = useApiQuery<ConversationList>(useZaloReadUrl(`conversations?${params}`), { refreshIntervalMs: 5000 });
-  const settings = useApiQuery<SettingsResponse>(useZaloReadUrl('settings'), { refreshIntervalMs: 30_000 });
+  const query = useApiQuery<ConversationList>(zaloReadUrl(`conversations?${params}`), { refreshIntervalMs: 5000 });
+  const settings = useApiQuery<SettingsResponse>(zaloReadUrl('settings'), { refreshIntervalMs: 30_000 });
   const rows = query.data?.conversations ?? [];
   return <>
     <div className={`zalo-inbox${selected ? ' has-selection' : ''}`}>

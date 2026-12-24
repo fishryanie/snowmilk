@@ -16,7 +16,6 @@ import {
 import { Button, Card, Input, Select, Table, Tooltip, Typography } from 'antd';
 import { useState } from 'react';
 import { PageHeader } from '@/components/common/page-header';
-import { useCurrentAccess } from '@/components/v2/access-context';
 import { formatStamp, money, orderStatuses, orderTransitions, statusLabels, type AdminOrderSummary } from '@/lib/storefront-core/types';
 import { OrderActionDialog, type OrderAction } from './order-action-dialog';
 import { OnlineOrderDetail } from './order-detail';
@@ -37,8 +36,6 @@ const statusIcons = {
 };
 
 export function OnlineOrders() {
-  const { can } = useCurrentAccess();
-  const canWrite = can('sales:write');
   const [filter, setFilter] = useState<Filter>({ phone: '', status: 'all', cursors: [] });
   const [phoneDraft, setPhoneDraft] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
@@ -113,7 +110,7 @@ export function OnlineOrders() {
               align: 'center',
               render: (_, order) => {
                 const next = orderTransitions[order.status].find(status => status !== 'cancelled');
-                const label = `${statusLabels[order.status]}${canWrite && next ? ` · Chuyển sang: ${statusLabels[next]}` : ''}`;
+                const label = `${statusLabels[order.status]}${next ? ` · Chuyển sang: ${statusLabels[next]}` : ''}`;
                 return (
                   <Tooltip title={label}>
                     <span>
@@ -121,7 +118,7 @@ export function OnlineOrders() {
                         size='small'
                         aria-label={label}
                         icon={statusIcons[order.status]}
-                        disabled={!canWrite || !next}
+                        disabled={!next}
                         onClick={() => {
                           if (next) setAction({ order, target: next });
                         }}>
@@ -144,7 +141,6 @@ export function OnlineOrders() {
                     danger
                     aria-label={`Xóa đơn ${order.code}`}
                     icon={<DeleteOutlined />}
-                    disabled={!canWrite}
                     onClick={() => setAction({ order, target: 'delete' })}
                   />
                 </Tooltip>
@@ -162,7 +158,7 @@ export function OnlineOrders() {
                     danger
                     aria-label={`Hủy đơn ${order.code}`}
                     icon={<StopOutlined />}
-                    disabled={!canWrite || !orderTransitions[order.status].includes('cancelled')}
+                    disabled={!orderTransitions[order.status].includes('cancelled')}
                     onClick={() => setAction({ order, target: 'cancelled' })}
                   />
                 </Tooltip>

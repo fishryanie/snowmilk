@@ -6,7 +6,7 @@ import {
 } from "@/lib/finance-sources";
 import { connectMongo } from "@/lib/mongodb";
 import { Expense } from "@/models/Expense";
-import { FinanceSourceModel, type SourceDocument } from "@/models/FinanceSource";
+import { FinanceSourceModel, RevenueTypeModel, type SourceDocument } from "@/models/FinanceSource";
 import { FixedExpense } from "@/models/FixedExpense";
 import { DomainError, duplicateKey } from "@/services/v2/errors";
 
@@ -14,19 +14,21 @@ function toSource({ _id, name, direction, scope, comparisonIncomeId }: SourceDoc
   return { id: _id, name, direction, scope, comparisonIncomeId };
 }
 
-export async function listFinanceSources(includePersonal: boolean) {
+export async function listFinanceSources(direction?: FinanceDirection) {
   await connectMongo();
-  const saved = await FinanceSourceModel.find(includePersonal ? {} : { scope: "business" })
-    .sort({ name: 1 }).lean();
-  // A fresh database can accept shop closings before the first migration.
-  const catalog = new Map(defaultSources.filter((source) => includePersonal || source.scope === "business")
+  const [expenses, incomes] = await Promise.all([
+    direction === "income" ? [] : FinanceSourceModel.find({ direction: "expense" }).sort({ name: 1 }).lean(),
+    direction === "expense" ? [] : RevenueTypeModel.find().sort({ name: 1 }).lean(),
+  ]);
+  const catalog = new Map(defaultSources
+    .filter((source) => !direction || source.direction === direction)
     .map((source) => [source.id, source]));
-  for (const record of saved) catalog.set(record._id, toSource(record));
+  for (const record of [...expenses, ...incomes]) catalog.set(record._id, toSource(record));
   return [...catalog.values()];
 }
 
 export async function setExpenseComparison(expenseId: string, incomeId: string | null) {
-  const catalog = await listFinanceSources(true);
+  const catalog = await listFinanceSources();
   const group = catalog.find((source) => source.id === expenseId && source.direction === "expense");
   if (!group) throw new DomainError("Nhóm chi không hợp lệ.");
   if (incomeId !== null && !catalog.some((source) =>
@@ -61,12 +63,15 @@ function sourceName(value: string, currentId?: string) {
 export async function createFinanceSource(input: Pick<FinanceSource, "name" | "direction" | "scope">) {
   const { name, nameKey } = sourceName(input.name);
   await connectMongo();
-  await FinanceSourceModel.init();
+  const model = input.direction === "income" ? RevenueTypeModel : FinanceSourceModel;
+  await model.init();
+  const conflict = new DomainError("Tên nguồn này đã được sử dụng.", 409);
+  if (await model.exists({ direction: input.direction, nameKey })) throw conflict;
   try {
-    const record = await FinanceSourceModel.create({ ...input, name, nameKey, _id: randomUUID() });
+    const record = await model.create({ ...input, name, nameKey, _id: randomUUID() });
     return toSource(record);
   } catch (error) {
-    if (duplicateKey(error)) throw new DomainError("Tên nguồn này đã được sử dụng.", 409);
+    if (duplicateKey(error)) throw conflict;
     throw error;
   }
 }
@@ -112,10 +117,10 @@ export async function deleteExpenseGroup(expenseId: string) {
 
 export async function resolveFinanceSource(id: string, direction: FinanceDirection) {
   await connectMongo();
-  const saved = await FinanceSourceModel.findById(id).lean();
+  const model = direction === "income" ? RevenueTypeModel : FinanceSourceModel;
+  const saved = await model.findById(id).lean();
   const source = saved ? toSource(saved) : defaultSources.find((item) => item.id === id);
   if (!source || source.direction !== direction) throw new DomainError("Nguồn không hợp lệ cho loại giao dịch này.");
-  if (source.id === "milk-shop") throw new DomainError("Hãy ghi doanh thu tiệm sữa ở màn hình chốt ngày.");
   return source;
 }
 

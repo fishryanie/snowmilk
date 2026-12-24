@@ -31,6 +31,19 @@ describe("product onboarding costs", () => {
     expect(calculateSterilizationCost(1_000)).toBe(5_000);
   });
 
+  test("adds the per-serving utility cost once", () => {
+    const result = calculateOnboardingProductCost({
+      milkCost: 8_000,
+      toppingCost: 1_000,
+      packagingCost: 500,
+      extraCost: 875,
+      overheadRate: 0,
+      allocatedFixedCost: 0,
+    });
+    expect(result.overheadCost).toBe(875);
+    expect(result.fullCost).toBe(10_375);
+  });
+
   test("combines milk, topping, packaging, overhead and fixed allocation", () => {
     const result = calculateOnboardingProductCost({
       milkCost: 8_000,

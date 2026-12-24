@@ -10,12 +10,13 @@ export type CostInputs = {
   toppingCost: number;
   packagingCost: number;
   overheadRate: number;
+  extraCost?: number;
   allocatedFixedCost: number;
 };
 
 export function calculateProductCost(input: CostInputs) {
   const directCost = input.milkCost + input.toppingCost + input.packagingCost;
-  const overheadCost = directCost * input.overheadRate;
+  const overheadCost = directCost * input.overheadRate + (input.extraCost ?? 0);
   const variableCost = directCost + overheadCost;
   const fullCost = variableCost + input.allocatedFixedCost;
   return { directCost, overheadCost, variableCost, fullCost };

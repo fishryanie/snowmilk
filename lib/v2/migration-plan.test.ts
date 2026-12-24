@@ -68,8 +68,6 @@ export const onlineSalesFixture: LegacySaleRecord[] = dailyNetRevenue.map(
       netRevenue,
       cashReceived,
       bankTransferReceived: netRevenue - cashReceived,
-      batchCode: index < 2 ? "ME-003" : "ME-004",
-      batchName: index < 2 ? "6L Nhiều Béo" : "6L Thường",
       estimatedProfit: Math.floor(netRevenue * 0.4),
       note: "fixture",
     };

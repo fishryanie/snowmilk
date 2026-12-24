@@ -26,15 +26,8 @@ export const dbReadIndexes: Record<string, ReadIndex[]> = {
   productsizes: [
     { name: "ix_size_created", key: { createdAt: -1 } },
   ],
-  milkbatches: [
-    { name: "ix_batch_created", key: { createdAt: -1 } },
-    { name: "ix_batch_cooked_created", key: { cookedAt: -1, createdAt: -1 } },
-  ],
   expenses: [
     { name: "ix_expense_created", key: { createdAt: -1 } },
-  ],
-  equipment: [
-    { name: "ix_equipment_created", key: { createdAt: -1 } },
   ],
   divestments: [
     { name: "ix_divestment_history", key: { withdrawalDate: -1, createdAt: -1 } },

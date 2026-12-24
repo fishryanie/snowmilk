@@ -21,7 +21,7 @@ Ngày chạy dry-run: 23/07/2026.
 ## Trạng thái migration
 
 - 69 bản ghi nghiệp vụ được nhận diện, 69 hợp lệ về cấu trúc, 0 lỗi bắt buộc.
-- Có 8 cảnh báo: 6 sản phẩm cost bất thường và 2 mẻ thiếu ngày nấu.
+- Có 6 cảnh báo sản phẩm có giá vốn bất thường.
 - Bảng trên là kết quả dry-run lịch sử ngày 23/07/2026. Từ ngày 31/07/2026,
   importer và phép tính server đã tự quy đổi kg/gram; dữ liệu MongoDB cũ đã
   được backfill bằng `bun run repair:cost-units --apply`.

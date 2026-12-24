@@ -50,6 +50,7 @@ import dynamic from 'next/dynamic';
 import { useMemo, useState, type Key } from 'react';
 import { PeriodPresets } from '@/components/common/period-presets';
 import { PageHeader } from '@/components/common/page-header';
+import { ReceiptUpload } from '@/components/purchases/receipt-upload';
 import { useApiData } from '@/hooks/use-api-data';
 import { formatDate, formatNumber, formatVnd, formatVndInput, parseVndInput } from '@/lib/formatters';
 import {
@@ -729,7 +730,21 @@ export default function PurchasesPage() {
 
   return (
     <div className='page-wrap purchases-page'>
-      <PageHeader title='Nhập hàng' description='Theo dõi hàng vừa nhập, chi phí và nhu cầu topping.' />
+      <PageHeader
+        title='Nhập hàng'
+        description='Theo dõi hàng vừa nhập, chi phí và nhu cầu topping.'
+        actions={activeTab === 'purchases' && (
+          <ReceiptUpload
+            items={ingredients}
+            disabled={ingredientsLoading || ingredientsFallback || drawerOpen}
+            onImported={day => {
+              clearFilters();
+              changeDateRange([day, day]);
+              setRankingRefreshToken(current => current + 1);
+            }}
+          />
+        )}
+      />
       {(purchasesFallback || ingredientsFallback) && (
         <Alert
           type='info'

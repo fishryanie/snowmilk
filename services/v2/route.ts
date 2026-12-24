@@ -2,12 +2,9 @@ import "server-only";
 
 import { ZodError } from "zod";
 import { apiError, errorMessage } from "@/lib/api-response";
-import { authErrorResponse } from "@/lib/auth/api";
 import { DomainError } from "@/services/v2/errors";
 
 export function v2ErrorResponse(error: unknown) {
-  const authorization = authErrorResponse(error);
-  if (authorization) return authorization;
   if (error instanceof DomainError) {
     return apiError(error.message, error.status, {
       code: error.code,

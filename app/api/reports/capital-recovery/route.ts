@@ -3,15 +3,16 @@ import { calculateCapitalRecovery } from "@/lib/calculations/capital-recovery";
 import { calculateOwnerInvestmentTotal } from "@/lib/investment-total";
 import { connectMongo } from "@/lib/mongodb";
 import { Divestment } from "@/models/Divestment";
-import { Equipment } from "@/models/Equipment";
+import { assetFilter } from "@/lib/facility-expense";
+import { Expense } from "@/models/Expense";
 import { Purchase } from "@/models/Purchase";
 
 export async function GET() {
   try {
     await connectMongo();
     const [equipment, purchases, divestments] = await Promise.all([
-      Equipment.find({})
-        .select("_id totalAmount fundingSource")
+      Expense.find(assetFilter)
+        .select("_id amount fundingSource")
         .lean(),
       Purchase.find({})
         .select("_id totalAmount fundingSource")
@@ -28,7 +29,7 @@ export async function GET() {
       })),
       equipment: equipment.map((item) => ({
         id: String(item._id),
-        amount: Number(item.totalAmount ?? 0),
+        amount: Number(item.amount ?? 0),
         fundingSource: item.fundingSource,
       })),
       claims: divestments.flatMap((divestment) =>

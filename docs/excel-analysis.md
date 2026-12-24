@@ -7,7 +7,7 @@
 - `bun run analyze:excel` xuất hồ sơ kỹ thuật đầy đủ vào `docs/excel-profile.json`, gồm công thức, merge, data validation, định dạng và dữ liệu mẫu.
 - Tất cả 11 sheet đã được render để kiểm tra trực quan. Màu vàng là vùng nhập, màu xanh/lục là vùng tính tự động, vùng xám là danh sách phụ trợ.
 
-> Quan trọng: `rowCount` của ExcelJS thường là 1.000 vì workbook đã chuẩn bị công thức/validation đến dòng 1.000. Số bản ghi nghiệp vụ thật trong lần dry-run hiện tại là 71, gồm cả 2 bản ghi Size.
+> Quan trọng: `rowCount` của ExcelJS thường là 1.000 vì workbook đã chuẩn bị công thức/validation đến dòng 1.000. Lần chạy thử với tệp mẫu ghi nhận 59 bản ghi, gồm cả 2 bản ghi Size.
 
 ## 2. Luồng nghiệp vụ thật
 
@@ -15,7 +15,7 @@
 Thiết lập ──────────────┐
 Đầu tư & Tài sản ───────┼→ phân bổ cố định/khấu hao
                         │
-Nhập hàng → Hàng hóa → Mẻ sữa → Sản phẩm → Bán nhanh → Bán hàng → Tổng quan
+Nhập hàng → Hàng hóa → Sản phẩm → Bán nhanh → Bán hàng → Tổng quan
              giá vốn BQ   cost/ml    cost/ly       nhập tay    tách dòng    KPI
 Size ────────────────────────────────┘
 ```
@@ -30,13 +30,12 @@ Workbook ghi rõ **không quản lý tồn kho**. Vì vậy phiên bản web ch�
 | `Thiết lập` | Tham số cost trong workbook gốc | B4:B10: công suất bếp, giá điện, điện/nước, overhead, số ly dự kiến, chi phí cố định | B11 lấy khấu hao từ tài sản; B12 phân bổ cố định/ly | Bỏ qua khi nhập workbook |
 | `Đầu tư & Tài sản` | Vốn đầu tư và khấu hao | Ngày, tên, nhóm, số lượng, đơn giá, giá trị còn lại, thời gian dùng, kích hoạt, ghi chú | Tổng tiền, khấu hao/tháng, mã nội bộ; B207:B209 tổng hợp | `equipment`; `/equipment` |
 | `Size` | Danh mục size | Mã/tên size, ml sữa nền, bộ ly, giá bán mặc định, kích hoạt | Danh sách size/bao bì dùng cho validation | `productsizes`; `/sizes`; `products.sizeId` |
-| `Sản phẩm` | Mỗi product–size một dòng | Topping, size, gram topping, trạng thái; các mã cũ được giữ nguyên | Tên món, giá bán, ml sữa, cost sữa/topping/bao bì/overhead/fixed/full cost | `products`; `/products`, `/costing` |
+| `Sản phẩm` | Mỗi product–size một dòng | Topping, size, gram topping, trạng thái; các mã cũ được giữ nguyên | Tên món, giá bán, ml sữa, cost sữa/topping/bao bì/overhead/fixed/full cost | `products`; `/products` |
 | `Hàng hóa` | Nguyên liệu, topping, bao bì | Mã, tên, nhóm, đơn vị mua, quy cách, đơn vị cost, giá tham khảo, kích hoạt, ghi chú | Giá vốn bình quân lấy từ `Nhập hàng`; danh sách kích hoạt | `ingredients`; `/ingredients` |
-| `Mẻ sữa` | Mẻ/công thức sữa nền | Tên mẻ, sản lượng thực tế, thời gian nấu, ghi chú; ở bảng chi tiết chỉ chọn hàng, số lượng và ghi chú | Mã mẻ, công suất/giá điện/điện khác/nước từ Thiết lập; đơn vị/giá vốn từ Hàng hóa; cost nguyên liệu, điện, tổng mẻ, cost/lít, cost/ml, cost 400/550 ml | `milkbatches` với `ingredients[]`; `/batches`, `/costing` |
 | `Nhập hàng` | Lịch sử mua, nguồn giá vốn | Ngày, tên hàng, số gói, giá thực tế, nhà cung cấp, ghi chú | Mã/nhóm/quy cách/đơn vị/giá tham khảo, lượng quy đổi, tổng tiền | `purchases`; `/purchases` |
-| `Bán nhanh` | Form nhập bán hàng chính | Ngày, mẻ, thanh toán, số lượng từng sản phẩm, ghi chú | Tiêu đề sản phẩm, tổng ly, doanh thu dự kiến | `sales` (một document cho ngày + mẻ + thanh toán); `/sales` |
-| `Bán hàng` | Tách Bán nhanh thành dòng chi tiết | Không nên nhập trực tiếp; cột giảm giá có một giá trị mẫu cần bảo toàn | Tên/mã món, mẻ, số lượng, giá, doanh thu, cost và lãi đóng góp | `sales.items[]`; nguồn snapshot giá/cost khi import |
-| `Tổng quan` | KPI, bảng tổng hợp, biểu đồ | B4:B5 là khoảng ngày | SUMIFS doanh thu/cost/chi phí, lãi, khấu hao và bảng sản phẩm/mẻ | `/dashboard`; `/api/reports/dashboard` |
+| `Bán nhanh` | Form nhập bán hàng chính | Ngày, thanh toán, số lượng từng sản phẩm, ghi chú | Tiêu đề sản phẩm, tổng ly, doanh thu dự kiến | `sales` (một document cho ngày + thanh toán); `/sales` |
+| `Bán hàng` | Tách Bán nhanh thành dòng chi tiết | Không nên nhập trực tiếp; cột giảm giá có một giá trị mẫu cần bảo toàn | Tên/mã món, số lượng, giá, doanh thu, cost và lãi đóng góp | `sales.items[]`; nguồn snapshot giá/cost khi import |
+| `Tổng quan` | KPI, bảng tổng hợp, biểu đồ | B4:B5 là khoảng ngày | SUMIFS doanh thu/cost/chi phí, lãi, khấu hao và bảng sản phẩm | `/dashboard`; `/api/reports/dashboard` |
 
 ## 4. Công thức nghiệp vụ cần giữ nguyên
 
@@ -49,24 +48,14 @@ Nếu chưa có lịch sử mua:
   Giá vốn/đơn vị = Giá tham khảo/gói / Quy cách/gói
 ```
 
-### Cost mẻ sữa
+### Giá vốn sản phẩm
 
 ```text
-Cost nguyên liệu = tổng thành tiền chi tiết nguyên liệu của mẻ
-Cost điện = Thời gian nấu × Công suất bếp × Giá điện + Điện khác
-Tổng cost mẻ = Cost nguyên liệu + Cost điện + Nước/vệ sinh
-Cost/lít = Tổng cost mẻ / Thành phẩm thực tế (L)
-Cost/ml = Cost/lít / 1.000
-```
-
-### Cost sản phẩm
-
-```text
-Cost sữa = ml sữa nền × cost/ml của mẻ áp dụng
+Cost nguyên liệu = tổng lượng dùng × đơn giá sau quy đổi của từng nguyên liệu
 Cost topping = lượng topping × giá vốn/đơn vị
 Cost bao bì = bộ ly + ống hút + muỗng + túi
-Overhead = (cost sữa + topping + bao bì) × tỷ lệ overhead
-Cost biến đổi = sữa + topping + bao bì + overhead
+Chi phí khác = (nguyên liệu + topping + bao bì) × tỷ lệ overhead + chi phí khác theo phần
+Cost biến đổi = nguyên liệu + topping + bao bì + chi phí khác
 Full cost = cost biến đổi + phân bổ cố định/khấu hao mỗi ly
 ```
 
@@ -109,12 +98,12 @@ chiếu với số dư ngân hàng, khoản phải trả và nghĩa vụ thuế.
 
 ## 5. Quan hệ và chống trùng
 
-- `products.code`, `productSizes.code`, `ingredients.code`, `equipment.code`, `milkBatches.code` là khóa tự nhiên, có unique index.
-- Form web chỉ gửi các trường tương ứng vùng vàng. `ingredientId`, `sizeId`, `toppingIngredientId`, `batchId` và `productId` là liên kết bắt buộc; API tra lại dữ liệu nguồn và không nhận tên/giá/cost từ client.
+- `products.code`, `productSizes.code`, `ingredients.code`, `equipment.code` là khóa tự nhiên, có unique index.
+- Form web chỉ gửi các trường tương ứng vùng vàng. `ingredientId`, `sizeId`, `toppingIngredientId` và `productId` là liên kết bắt buộc; API tra lại dữ liệu nguồn và không nhận tên/giá/cost từ client.
 - Dòng lịch sử dùng `legacyId` dạng `purchase:<row>`, `sale-quick:<row>`.
 - Mọi bản ghi import giữ `sourceSheet`, `sourceRow`, `legacyId` để truy vết.
 - Import dùng upsert, nên chạy lại cùng file không tạo bản ghi trùng.
-- Sale có unique index trên `(saleDate, batchName, paymentMethod)`; UI yêu cầu xác nhận trước khi ghi đè.
+- Doanh thu được tổng hợp theo ngày và nguồn thu.
 
 ## 6. Dữ liệu bất thường hoặc chưa rõ
 
@@ -143,10 +132,6 @@ lại giá vốn bình quân và tính lại các sản phẩm liên quan. Backf
 - Nguyên nhân: các dòng Dâu/Sữa chua/Choco ở `Bán hàng` chưa phản ánh số lượng mới từ `Bán nhanh` trong cache được lưu.
 
 Importer ưu tiên số lượng gốc ở `Bán nhanh`, dùng `Bán hàng` làm snapshot giá, cost và giảm giá. Chênh lệch được ghi trong `docs/data-verification.md`.
-
-### 6.3. Ngày nấu mẻ
-
-Hai mẻ mẫu chưa có ngày nấu. Import vẫn giữ mẻ và cảnh báo; không tự gán ngày giả.
 
 ## 7. Không bỏ qua dữ liệu
 

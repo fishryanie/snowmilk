@@ -86,15 +86,6 @@ describe("shared API data", () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
-  test("401/403 clear protected data even for a mounted query", async () => {
-    const release = trackApiQuery("/api/test-private");
-    await mutate("/api/test-private", { private: true }, false);
-    fetchSpy = mockFetch().mockResolvedValue(reply(null, 403));
-    await expect(fetchApiData("/api/test-forbidden")).rejects.toThrow("Test response");
-    expect(cache.get("/api/test-private")?.data).toBeUndefined();
-    release();
-  });
-
   test("failed writes and read-only requests keep valid cached data", async () => {
     trackApiQuery("/api/test-keep")();
     await mutate("/api/test-keep", [1], false);
@@ -127,9 +118,10 @@ test("prefetch keys use Vietnam dates at the UTC date boundary", () => {
   expect(routeDataUrls("/dashboard", false, now)).toEqual([
     "/api/reports/dashboard?from=2026-10-01&to=2026-10-01",
   ]);
-  expect(routeDataUrls("/sales", true, now)).toEqual([
-    "/api/sales?limit=50",
+  expect(routeDataUrls("/income", true, now)).toEqual([
+    "/api/sales?limit=50&from=2026-10-01&to=2026-10-31",
   ]);
+  expect(routeDataUrls("/expenses", false, now)).toEqual(["/api/expenses/entries?month=2026-10"]);
   expect(routeDataUrls("/purchases", false, now)).toEqual([
     "/api/purchases?limit=500&from=2026-10-01&to=2026-10-01",
     "/api/ingredients?limit=500",

@@ -16,14 +16,7 @@ type Context = { params: Promise<{ path?: string[] }> };
 export async function GET(request: Request, { params }: Context) {
   try {
     const path = (await params).path || [];
-    const authStarted = performance.now();
-    const db = await adminStore(
-      request,
-      path[0] === "orders" || path[0] === "receipt"
-        ? "sales:read"
-        : "catalog:read",
-    );
-    const authMs = performance.now() - authStarted;
+    const db = adminStore(request);
     if (path.join("/") === "catalog") return adminOk(await db.catalog(true));
     if (path.join("/") === "settings") return adminOk(await db.settings());
     if (path.join("/") === "orders") {
@@ -40,7 +33,7 @@ export async function GET(request: Request, { params }: Context) {
       );
       response.headers.set(
         "Server-Timing",
-        `auth;dur=${authMs.toFixed(1)}, orders;dur=${(performance.now() - ordersStarted).toFixed(1)}`,
+        `orders;dur=${(performance.now() - ordersStarted).toFixed(1)}`,
       );
       return response;
     }
@@ -65,14 +58,7 @@ export async function GET(request: Request, { params }: Context) {
 export async function POST(request: Request, { params }: Context) {
   try {
     const path = (await params).path || [];
-    const db = await adminStore(
-      request,
-      path[0] === "orders"
-        ? "sales:write"
-        : path[0] === "settings"
-          ? "settings:manage"
-          : "catalog:write",
-    );
+    const db = adminStore(request);
     const body = await adminBody(request);
     if (path.join("/") === "products")
       return adminOk(await db.saveProduct(body));

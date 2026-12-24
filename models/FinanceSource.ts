@@ -21,3 +21,6 @@ if (process.env.NODE_ENV !== "production" && cached &&
 
 export const FinanceSourceModel: Model<SourceDocument> = mongoose.models.FinanceSource ??
   mongoose.model("FinanceSource", schema);
+
+export const RevenueTypeModel: Model<SourceDocument> = mongoose.models.RevenueType ??
+  mongoose.model("RevenueType", schema);

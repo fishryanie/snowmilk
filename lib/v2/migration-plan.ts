@@ -57,9 +57,6 @@ export type LegacySaleRecord = {
   estimatedProfitLow?: unknown;
   estimatedProfitHigh?: unknown;
   estimatedMargin?: unknown;
-  batchId?: unknown;
-  batchCode?: unknown;
-  batchName?: unknown;
   note?: unknown;
   [key: string]: unknown;
 };
@@ -298,11 +295,6 @@ export function buildLegacySalesBackfillPlan(
           : "legacy_unsplit_assigned_to_snow_milk",
         calculationVersion: "legacy-v1-snapshot",
         legacyFinancialSnapshot,
-        legacyBatchSnapshot: {
-          batchId: sourceId(source.batchId) || null,
-          batchCode: text(source.batchCode) || null,
-          batchName: text(source.batchName) || null,
-        },
         note: text(source.note),
         dataQuality: {
           source: "legacy",
@@ -500,7 +492,6 @@ export function buildMigrationPlan(input: {
   sales: readonly LegacySaleRecord[];
   recipes?: readonly LegacyRecipeRecord[];
   ingredients?: readonly LegacyIngredientRecord[];
-  milkBatches?: readonly Record<string, unknown>[];
   purchases?: readonly Record<string, unknown>[];
   expenses?: readonly Record<string, unknown>[];
   equipment?: readonly Record<string, unknown>[];
@@ -522,7 +513,6 @@ export function buildMigrationPlan(input: {
     recipes: (input.recipes ?? []) as readonly Record<string, unknown>[],
     ingredients: (input.ingredients ?? []) as readonly Record<string, unknown>[],
     sales: input.sales,
-    milkBatches: input.milkBatches ?? [],
     purchases: input.purchases ?? [],
     expenses: input.expenses ?? [],
     equipment: input.equipment ?? [],

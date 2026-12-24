@@ -3,7 +3,6 @@
 import { PictureOutlined, ReloadOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Descriptions, Image, Input, Modal, Popconfirm, Skeleton, Space, Table, Timeline, Typography } from 'antd';
 import { useState } from 'react';
-import { useCurrentAccess } from '@/components/v2/access-context';
 import { errorText, requestV2 } from '@/components/v2/api-client';
 import {
   formatStamp,
@@ -30,7 +29,6 @@ function actionLabel(status: OrderStatus, order: AdminOrderDetail) {
 }
 
 export function OnlineOrderDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
-  const { can } = useCurrentAccess();
   const { message } = App.useApp();
   const query = useOnlineQuery<AdminOrderDetail>(`/api/storefront-admin/orders/${id}`, 15000);
   const [note, setNote] = useState('');
@@ -196,7 +194,7 @@ export function OnlineOrderDetail({ id, onClose, onChanged }: { id: string; onCl
                 ) : null}
               </div>
             )}
-            {can('sales:write') && nextStatuses.length > 0 ? (
+            {nextStatuses.length > 0 ? (
               <>
                 {order.status === 'payment_review' ? (
                   <Alert type='info' showIcon title='Đối chiếu bill với giao dịch thực nhận trước khi xác nhận đã nhận tiền.' />

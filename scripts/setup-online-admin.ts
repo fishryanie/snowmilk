@@ -1,9 +1,9 @@
+import { operationCollections } from "@/lib/operation-collections";
 import { MongoClient, ObjectId } from "mongodb";
-import { randomBytes } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { getMongoConfig } from "../lib/mongodb-config";
 // Chạy từ Snowmilk: bun scripts/setup-online-admin.ts
-// Chỉ tạo nền tảng truy cập quản trị, không migration dữ liệu kho/doanh thu.
+// Chỉ chuẩn bị tổ chức và điểm bán, không migration dữ liệu kho/doanh thu.
 const { uri, dbName } = getMongoConfig();
 const client = await new MongoClient(uri).connect();
 try {
@@ -16,7 +16,7 @@ try {
     requestId: "storefront-setup",
   };
   const organizations = await db
-    .collection("v2_organizations")
+    .collection(operationCollections.organizations)
     .find({ isActive: { $ne: false } })
     .limit(2)
     .toArray();
@@ -26,7 +26,7 @@ try {
     );
   let organization = process.env.STOREFRONT_ORGANIZATION_ID
     ? await db
-        .collection("v2_organizations")
+        .collection(operationCollections.organizations)
         .findOne({ _id: new ObjectId(process.env.STOREFRONT_ORGANIZATION_ID) })
     : organizations[0];
   if (process.env.STOREFRONT_ORGANIZATION_ID && !organization)
@@ -34,7 +34,7 @@ try {
   if (!organization) {
     const _id = new ObjectId();
     await db
-      .collection("v2_organizations")
+      .collection(operationCollections.organizations)
       .insertOne({
         _id,
         code: "MILK_SHOP",
@@ -54,7 +54,7 @@ try {
     organization = { _id };
   }
   await db
-    .collection("v2_locations")
+    .collection(operationCollections.locations)
     .updateOne(
       { organizationId: organization._id, isDefault: true },
       {
@@ -77,10 +77,6 @@ try {
     STOREFRONT_STORE_ID: process.env.STOREFRONT_STORE_ID || "milk-shop",
     STOREFRONT_ORGANIZATION_ID: String(organization._id),
   };
-  if (!process.env.BETTER_AUTH_SECRET)
-    values.BETTER_AUTH_SECRET = randomBytes(32).toString("hex");
-  if (!process.env.AUTH_BOOTSTRAP_TOKEN)
-    values.AUTH_BOOTSTRAP_TOKEN = randomBytes(32).toString("hex");
   for (const [key, value] of Object.entries(values)) {
     const line = `${key}=${value}`;
     const pattern = new RegExp(`^${key}=.*$`, "m");
@@ -90,7 +86,7 @@ try {
   }
   await writeFile(file, env, { mode: 0o600 });
   console.log(
-    "Đã chuẩn bị tổ chức/điểm bán và ghi cấu hình vào .env.local. Không thay dữ liệu kinh doanh. Khởi động lại Snowmilk rồi dùng Cửa hàng → Tạo owner lần đầu. Token nằm trong AUTH_BOOTSTRAP_TOKEN; không đưa token vào app config. Khi deploy Vercel, cấu hình các biến tương ứng trên server rồi xóa token sau khi tạo owner.",
+    "Đã chuẩn bị tổ chức/điểm bán và ghi cấu hình vào .env.local. Khởi động lại Snowmilk để áp dụng.",
   );
 } finally {
   await client.close();

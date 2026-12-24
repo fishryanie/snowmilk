@@ -1,10 +1,10 @@
+import { operationCollections } from "@/lib/operation-collections";
 import mongoose, { Schema } from "mongoose";
 import {
   activeField,
   ActorSchema,
   v2SchemaOptions,
   versionField,
-  V2_COLLECTIONS,
 } from "./helpers";
 
 const AddressSchema = new Schema(
@@ -46,7 +46,7 @@ const LocationSchema = new Schema(
     version: versionField,
     actor: { type: ActorSchema, required: true },
   },
-  v2SchemaOptions(V2_COLLECTIONS.locations),
+  v2SchemaOptions(operationCollections.locations),
 );
 
 LocationSchema.index(

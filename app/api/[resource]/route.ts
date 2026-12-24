@@ -1,8 +1,6 @@
 import { apiError, apiSuccess, errorMessage } from "@/lib/api-response";
 import { classifyExpense } from "@/services/finance-source.service";
 import { DomainError } from "@/services/v2/errors";
-import { authErrorResponse } from "@/lib/auth/api";
-import { canAccessPersonalExpenses, requireFinanceAccess } from "@/lib/auth/finance";
 import {
   isResourceName,
   resourceSchemas,
@@ -38,14 +36,12 @@ export async function GET(
     }
     const view = url.searchParams.get("view");
     const expenseLog = resource === "expenses" && view === "log";
-    const includePersonalExpenses = expenseLog && await canAccessPersonalExpenses(request);
-    if (includePersonalExpenses) await recordDueFixedExpenses();
+    if (expenseLog) await recordDueFixedExpenses();
     const data = await listResources(resource, {
       query: url.searchParams.get("q") ?? undefined,
       limit: Number(url.searchParams.get("limit") ?? 250),
       from,
       to,
-      includePersonalExpenses,
       expenseLog,
       financeSourceId: url.searchParams.get("source") ?? undefined,
     });
@@ -77,10 +73,9 @@ export async function POST(
     }
     const payload = resource === "expenses" && "expenseDate" in parsed.data
       ? await classifyExpense(parsed.data) : parsed.data;
-    if ("financeScope" in payload && payload.financeScope === "personal") await requireFinanceAccess(request);
     const data = await createResource(resource, payload);
     return apiSuccess(data, "Đã thêm dữ liệu", 201);
   } catch (error) {
-    return authErrorResponse(error) ?? apiError(errorMessage(error), error instanceof DomainError ? error.status : 500);
+    return apiError(errorMessage(error), error instanceof DomainError ? error.status : 500);
   }
 }

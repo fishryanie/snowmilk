@@ -1,27 +1,24 @@
 import mongoose, { Schema, type Model } from "mongoose";
 import { expenseScopes } from "@/lib/finance";
-import { schemaOptions } from "./helpers";
 
-// Additional receipts only. The shop's daily closing stays in sales.
 export type RevenueDocument = {
-  revenueDate: Date;
+  saleDate: Date;
   financeSourceId: string;
   financeScope: "business" | "personal";
-  amount: number;
-  category: string;
-  description: string;
-  note?: string;
+  cashReceived: number;
+  bankTransferReceived: number;
 };
 
+const money = { type: Number, required: true, min: 0, validate: Number.isSafeInteger };
 const schema = new Schema<RevenueDocument>({
-  revenueDate: { type: Date, required: true },
-  financeSourceId: { type: String, required: true, ref: "FinanceSource" },
+  saleDate: { type: Date, required: true },
+  financeSourceId: { type: String, required: true, ref: "RevenueType" },
   financeScope: { type: String, required: true, enum: expenseScopes },
-  amount: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
-  category: { type: String, required: true, trim: true },
-  description: { type: String, required: true, trim: true },
-  note: String,
-}, schemaOptions);
-schema.index({ revenueDate: -1, financeSourceId: 1 });
+  cashReceived: money,
+  bankTransferReceived: money,
+}, { versionKey: false });
+schema.index({ saleDate: -1, _id: -1 });
 
-export const Revenue: Model<RevenueDocument> = mongoose.models.Revenue ?? mongoose.model("Revenue", schema);
+// Keep the two legacy collections out of live reads, including during migration.
+export const Revenue: Model<RevenueDocument> = mongoose.models.RevenueEntry ??
+  mongoose.model("RevenueEntry", schema, "revenueentries");
