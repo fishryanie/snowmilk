@@ -1,3 +1,4 @@
+// Only purchased goods belong in receipt and purchase forms.
 export const INGREDIENT_CATEGORIES = [
   "Nguyên liệu",
   "Topping",
@@ -5,10 +6,12 @@ export const INGREDIENT_CATEGORIES = [
   "Khác",
 ] as const;
 
-export type IngredientCategory = (typeof INGREDIENT_CATEGORIES)[number];
+export const BATCH_CATEGORY = "Bán thành phẩm";
+export type IngredientCategory = (typeof INGREDIENT_CATEGORIES)[number] | typeof BATCH_CATEGORY;
 
 const INGREDIENT_CODE_PREFIXES: Record<IngredientCategory, string> = {
   "Nguyên liệu": "NL",
+  [BATCH_CATEGORY]: "BTP",
   Topping: "TP",
   "Bao bì": "BB",
   Khác: "HH",

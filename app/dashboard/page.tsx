@@ -24,11 +24,12 @@ import { RouteSkeleton } from "@/components/common/route-skeleton";
 import { CashFlowSummary } from "@/components/dashboard/cash-flow-summary";
 import { formatNumber, formatVnd } from "@/lib/formatters";
 import { vietnamDateKey } from "@/lib/vietnam-date";
+import type { SellerReport } from "@/lib/calculations/best-sellers";
 import type { FinanceReport } from "@/lib/finance-report";
 import { useApiQuery } from "@/hooks/use-api-data";
 
 const { RangePicker } = DatePicker;
-type DashboardReport = FinanceReport & {
+type DashboardReport = FinanceReport & SellerReport & {
   kpis: { businessCashBalance: number; investmentTotal: number };
 };
 
@@ -118,7 +119,7 @@ export default function DashboardPage() {
         actions={<DateFilter range={range} onChange={setRange} />}
       />
       {loading ? <RouteSkeleton /> : !data ? (
-        <Alert type="error" showIcon title="Không tải được số liệu thu chi"
+        <Alert type="error" showIcon title="Không tải được số liệu tổng quan"
           action={<Button onClick={refresh}>Thử lại</Button>} />
       ) : (
         <DashboardContent range={range} data={data} />
@@ -204,6 +205,16 @@ function DashboardContent({ range, data }: { range: DateRange; data: DashboardRe
         ))}
       </section>
       <CashFlowSummary daily={daily} report={data} />
+      <section className={styles.bestSellers} aria-labelledby="best-sellers-title" key={range.join("/")}>
+        <h2 id="best-sellers-title">Best Seller</h2>
+        <p>Ước tính theo công thức và lượng nhập trong kỳ, chưa trừ tồn kho. Mỗi vị Sữa tuyết tính chung các cỡ ly.</p>
+        <div className={styles.rankings}>
+          <SellerRanking title="Món bán chạy" rows={data.bestSellers}
+            empty="Chưa đủ dữ liệu nhập hàng để ước tính theo món." />
+          <SellerRanking title="Vị Sữa tuyết bán chạy" rows={data.snowFlavors}
+            empty="Chưa có đủ dữ liệu topping để phân biệt các vị." />
+        </div>
+      </section>
       <section className={styles.cashMetrics} aria-labelledby="capital-title">
         <h2 id="capital-title">Dòng tiền và vốn</h2>
         <div>
@@ -216,6 +227,43 @@ function DashboardContent({ range, data }: { range: DateRange; data: DashboardRe
         </div>
       </section>
     </>
+  );
+}
+
+function SellerRanking({ title, rows, empty }: {
+  title: string;
+  rows: SellerReport["bestSellers"];
+  empty: string;
+}) {
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
+  const previewSize = 5;
+  const visible = expanded ? rows : rows.slice(0, previewSize);
+
+  return (
+    <div>
+      <h3>{title}</h3>
+      {rows.length === 0 ? <p>{empty}</p> : (
+        <ol id={id} aria-label={title}>
+          {visible.map((row) => (
+            <li key={row.name} data-leader={row.rank === 1}>
+              <span className={styles.rank}>{row.rank}</span>
+              <span>{row.name}</span>
+              <strong>{formatNumber(row.quantity)} {row.unit}</strong>
+              <div className={styles.track} aria-hidden="true">
+                <div style={{ width: `${row.quantity / rows[0].quantity * 100}%` }} />
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      {rows.length > previewSize && (
+        <Button type="link" aria-expanded={expanded} aria-controls={id}
+          onClick={() => setExpanded((open) => !open)}>
+          {expanded ? "Thu gọn" : `Xem tất cả (${rows.length})`}
+        </Button>
+      )}
+    </div>
   );
 }
 

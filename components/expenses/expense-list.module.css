@@ -19,6 +19,7 @@
 .month { margin-inline-start: -10px; }
 .month :global(.ant-picker) { width: 170px; }
 .month input { font-weight: 600; }
+.filters { display: contents; }
 .filter { width: 208px; }
 .search { flex: 1 1 160px; max-width: 300px; }
 .summary { gap: 12px; margin-left: auto; color: var(--muted); font-size: 13px; }
@@ -54,35 +55,66 @@
   .date { width: auto; }
 }
 @container (max-width: 730px) {
-  .page :global(.page-heading) { flex-direction: row; align-items: center; flex-wrap: wrap; }
-  .page :global(.page-heading h1) { white-space: nowrap; }
-  .toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding-block: 12px; }
-  .filter, .search { width: 100%; }
-  .month, .summary { grid-column: 1 / -1; }
-  .month { justify-content: space-between; margin: 0; }
-  .month :global(.ant-picker) { flex: 1; }
-  .month input { text-align: center; }
+  .page :global(.page-heading) { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+  .page :global(.page-heading h1) { white-space: nowrap; font-size: 1.375rem; }
+  .page :global(.page-heading .ant-btn) { min-height: 44px; padding-inline: 12px; }
+  .toolbar {
+    display: grid;
+    grid-template-columns: minmax(204px, 1fr) auto;
+    gap: 6px;
+    padding: 4px 10px 10px;
+  }
+  .filters { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .toolbar .filter, .toolbar .search {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 8px;
+    font-size: .8125rem;
+  }
+  .search input::placeholder { font-size: .8125rem; }
+  .month { max-width: 270px; margin-inline: -8px; }
+  .month :global(.ant-picker) { flex: 1; min-width: 0; padding-inline: 0; border-color: transparent; }
+  .month :global(.ant-picker .ant-picker-suffix) { display: none; }
+  .month input { text-align: center; cursor: pointer; }
+  .summary { grid-area: 1 / 2; flex-direction: column; align-items: flex-end; gap: 0; font-size: .75rem; }
+  .summary strong { font-size: 1rem; overflow-wrap: anywhere; text-align: right; }
   .table, .table tbody { display: block; }
   .table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .table tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "date amount" "description description" "type actions";
+    grid-template-columns: auto minmax(0, 1fr) fit-content(45%) 88px;
+    grid-template-areas: "description description amount actions" "date type type actions";
     align-items: center;
-    gap: 4px 8px;
-    padding: 12px var(--card-padding) 8px;
+    gap: 2px 6px;
+    padding: 2px 2px 2px 10px;
+    line-height: 1.35;
   }
   .table tr + tr { border-top: 1px solid var(--line); }
   .table tr > td:nth-child(n) { padding: 0; border: 0; width: auto; }
-  .date { grid-area: date; font-size: 12px; }
-  .amount { grid-area: amount; }
-  .description { grid-area: description; }
-  .type { grid-area: type; }
-  .actions { grid-area: actions; }
+  .date { grid-area: date; color: var(--muted); font-size: .75rem; }
+  .amount { grid-area: amount; white-space: normal; overflow-wrap: anywhere; }
+  .description { grid-area: description; display: flex; flex-wrap: wrap; gap: 3px 6px; font-weight: 600; }
+  .type { grid-area: type; display: flex; }
+  .type :global(.ant-tag), .description :global(.ant-tag) {
+    margin: 0;
+    padding: 0 5px;
+    line-height: 1.4;
+    font-size: .75rem;
+    white-space: normal;
+  }
+  .table :global(.ant-tag-orange) { color: var(--amber) !important; }
+  .table :global(.ant-tag-cyan) { color: var(--success) !important; }
+  .actions { grid-area: actions; display: flex; justify-content: center; min-height: 44px; }
+  .actions :global(.ant-btn), .month :global(.ant-btn) { min-width: 44px; min-height: 44px; padding: 0; }
+  .actions :global(.ant-btn) { font-size: .9375rem; }
+  .actions :global(.ant-btn-link) { font-size: .75rem; }
   .pagination { justify-content: center; }
 }
 
-@container (max-width: 355px) {
+@container (max-width: 351px) {
   .toolbar { grid-template-columns: minmax(0, 1fr); }
-  .summary { flex-wrap: wrap; gap: 4px; }
+  .month { max-width: none; }
+  .summary { grid-area: auto; flex-direction: row; align-items: center; flex-wrap: wrap; }
+  .table tr { font-size: .8125rem; }
+  .toolbar .filter { font-size: .75rem; }
 }

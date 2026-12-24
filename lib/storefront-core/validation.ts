@@ -13,7 +13,7 @@ export const imageUrlSchema = z
   );
 export const productSchema = z.strictObject({
   name: z.string().trim().min(2).max(120),
-  category: z.string().trim().min(1).max(60),
+  category: z.string().trim().min(1).max(80),
   description: z.string().trim().max(800),
   price: amount,
   imageUrl: imageUrlSchema,

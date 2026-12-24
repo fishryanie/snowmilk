@@ -43,6 +43,7 @@ export async function GET(
       from,
       to,
       expenseLog,
+      batchCatalog: resource === "ingredients" && view === "batches",
       financeSourceId: url.searchParams.get("source") ?? undefined,
     });
     const response = apiSuccess(data);

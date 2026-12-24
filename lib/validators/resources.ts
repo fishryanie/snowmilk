@@ -11,7 +11,7 @@ import {
   MILK_STERILIZATION_EXPENSE_CATEGORY,
   milkSterilizationDescription,
 } from "@/lib/expense-categories";
-import { INGREDIENT_CATEGORIES } from "@/lib/ingredient-code";
+import { BATCH_CATEGORY, INGREDIENT_CATEGORIES } from "@/lib/ingredient-code";
 import { financeScopes } from "@/lib/finance";
 import { DEFAULT_STERILIZATION_UNIT_PRICE } from "@/lib/milk-sterilization";
 
@@ -77,6 +77,23 @@ const purchaseSchema = z
     },
   );
 
+export const batchSchema = z.strictObject({
+  category: z.literal(BATCH_CATEGORY),
+  code: z.never().optional(),
+  name: requiredText.max(120),
+  yieldQuantity: z.preprocess(
+    value => typeof value === "string" && !value.trim() ? null : value,
+    z.coerce.number().positive().nullish(),
+  ),
+  costUnit: z.enum(["ml", "g", "lít", "kg"]),
+  components: z.array(z.strictObject({
+    ingredientId: z.string().regex(/^[a-f\d]{24}$/i).toLowerCase(),
+    quantity: z.coerce.number().positive(),
+    unit: requiredText,
+  })).min(1),
+  note: optionalText,
+});
+
 export const resourceSchemas = {
   products: z
     .object({
@@ -98,8 +115,9 @@ export const resourceSchemas = {
       isActive: z.boolean().optional().default(true),
     })
     .strict(),
-  ingredients: z
-    .object({
+  ingredients: z.union([
+    batchSchema,
+    z.strictObject({
       code: z.string().trim().optional(),
       name: requiredText,
       category: z.enum(INGREDIENT_CATEGORIES),
@@ -109,8 +127,8 @@ export const resourceSchemas = {
       referencePackagePrice: nonNegative.optional().default(0),
       isActive: z.boolean().optional().default(true),
       note: optionalText,
-    })
-    .strict(),
+    }),
+  ]),
   purchases: purchaseSchema,
   expenses: z
     .strictObject({

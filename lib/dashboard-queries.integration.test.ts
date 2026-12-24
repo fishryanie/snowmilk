@@ -8,6 +8,7 @@ import {
   type ExpenseFacet,
   type InvestmentFacet,
 } from "./dashboard-queries";
+import { buildSellerEstimator } from "./calculations/best-sellers";
 import { migrateFinanceSources } from "../scripts/migrate-finance-sources";
 import { buildFinanceReport } from "./finance-report";
 import { defaultSources } from "./finance-sources";
@@ -49,6 +50,35 @@ describe.skipIf(!uri)("dashboard aggregates and read indexes (isolated MongoDB)"
       .aggregate<InvestmentFacet>(investmentFacetPipeline(range)).toArray();
     expect(finance).toEqual({ period: [], investments: [], summary: [] });
     expect(await db.collection("revenueentries").aggregate(cumulativeSalesPipeline).toArray()).toEqual([]);
+  });
+
+  test("reuses period purchases for dishes and flavors, including both date boundaries", async () => {
+    const cup = {
+      purchaseDate: range.$gte, costUnit: "Cái", itemCode: "BB001",
+      itemName: "Ly M", packageCount: 2, packageQuantity: 50, totalAmount: 100,
+    };
+    const purchases = db.collection("purchases");
+    await purchases.insertMany([
+      { ...cup, convertedQuantity: 0 },
+      { ...cup, purchaseDate: range.$lte, itemName: "Ly size M", costUnit: "cái", convertedQuantity: 50 },
+      { ...cup, itemCode: "MUA-LE", itemName: "Ly M", convertedQuantity: 20 },
+      { ...cup, itemCode: "MUA-LE", itemName: "Nắp", convertedQuantity: 500 },
+      { ...cup, costUnit: "bộ", convertedQuantity: 10 },
+      { ...cup, itemCode: "TP001", itemName: "Oreo", costUnit: "kg", convertedQuantity: 2 },
+      { ...cup, purchaseDate: vietnamDayBoundary("2026-10-14"), convertedQuantity: 800 },
+    ]);
+    const [facet] = await purchases.aggregate<InvestmentFacet>(investmentFacetPipeline(range)).toArray();
+    expect(facet.period).toHaveLength(6);
+    expect(facet.summary[0].total).toBe(700);
+    const estimate = buildSellerEstimator([{
+      name: "Sữa tuyết Oreo - M",
+      packagingItems: [{ ingredientCode: "BB001", ingredientName: "Ly M", quantity: 1, costUnit: "cái" }],
+      ingredientItems: [{ ingredientCode: "TP001", itemName: "Oreo", quantity: 20, unit: "g" }],
+    }]);
+    expect(estimate(facet.period)).toEqual({
+      bestSellers: [{ rank: 1, name: "Sữa tuyết", unit: "ly", quantity: 170 }],
+      snowFlavors: [{ rank: 1, name: "Oreo", unit: "ly", quantity: 100 }],
+    });
   });
 
   test("keeps legacy paid defaults and unpaid expenses distinct", async () => {

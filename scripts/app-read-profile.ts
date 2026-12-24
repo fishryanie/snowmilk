@@ -5,8 +5,8 @@ const base = process.env.APP_PROFILE_URL ?? "http://localhost:3002";
 const pages = [
   "/dashboard", "/income", "/ingredients", "/products",
   "/purchases", "/expenses", "/divestments",
- "/reports", "/storefront/orders",
-  "/storefront/products", "/storefront/settings",
+  "/reports", "/storefront/orders", "/zalo",
+  "/storefront/settings",
 ];
 const apis = [
   "/api/products?limit=500", "/api/ingredients?limit=500",

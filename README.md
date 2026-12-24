@@ -161,21 +161,54 @@ docs/                   phân tích, schema, business rules, đối chiếu
 - `/reports` chuyển về `/dashboard`
 - `/purchases`
 - `/expenses`
-- `/products`
+- `/products` — công thức, giá vốn, giá bán, nhóm, ảnh và menu online.
+- `/zalo` — hộp thư và cấu hình Zalo Bot.
 - `/ingredients`
 - `/equipment` và `/finance` chuyển về `/expenses`
 - `/import`
 - `/storefront/orders` — đơn hàng đặt qua app, bill chuyển khoản và trạng thái giao hàng.
-- `/storefront/products` — thêm, sửa, xóa món, ảnh, giá, topping và trạng thái bán online.
+- `/storefront/products` chuyển về `/products`.
 - `/storefront/settings` — thông tin shop, ảnh QR chuyển khoản và phí giao hàng.
+
+## Bán thành phẩm
+
+Trong **Danh mục hàng hóa → Bán thành phẩm**, chọn **Thêm bán thành phẩm**.
+Nhập nguyên liệu cho một mẻ và chọn đơn vị sau nấu. Có thể để trống
+**Sản lượng sau nấu** để hệ thống ước tính từ các nguyên liệu cùng đơn vị
+đo. Ví dụ, 3 lít sữa, 100 ml kem và 225 g đường cho sản lượng ước tính
+3.100 ml. Hệ thống vẫn tính tiền đường. Ước tính này chưa tính hao hụt
+khi nấu hoặc thay đổi thể tích do hòa tan. Nếu chưa quy đổi được, bạn vẫn
+lưu được công thức và xem giá vốn cả mẻ.
+
+Khi biết sản lượng thực thu, nhập số đo để tính lại giá vốn. Ví dụ, một mẻ
+sữa nền tốn 84.000 ₫ và thu được 2.800 ml sẽ có giá vốn 30 ₫/ml.
+Mỗi ly dùng 350 ml sữa nền sẽ tốn 10.500 ₫ cho phần này.
+
+Trong **Sản phẩm → Thành phần công thức**, chọn tên hoặc mã như `BTP001`
+rồi nhập lượng dùng cho một phần. Có thể tạo bán thành phẩm ngay ở cuối
+danh sách chọn. Chỉ thêm các nguyên liệu dùng riêng cho ly để tránh tính
+hai lần những nguyên liệu đã có trong mẻ.
+
+Khi sửa công thức mẻ hoặc thay đổi giá vốn bình quân của nguyên liệu qua
+phiếu nhập, hệ thống tính lại giá vốn các sản phẩm liên quan. Nếu có cảnh
+báo thiếu giá, hãy kiểm tra phiếu nhập của nguyên liệu đó.
 
 ## Quản trị cửa hàng online trên web
 
-Mở nhóm **Cửa hàng online** trên menu để vào **Đơn hàng online**, **Món trên app**
-và **Shop & QR chuyển khoản**. Menu trên app dùng `storefront_products`, cài đặt
-dùng `storefront_settings`, đơn dùng `storefront_orders` trong cùng database và
-`STOREFRONT_STORE_ID` với app đặt món. Danh mục `/products` tiếp tục dùng cho
-công thức/giá vốn. Đơn online không tự cộng vào doanh thu.
+**Đơn online**, **Zalo Bot** và **Sản phẩm** là các mục trên menu chính.
+Thông tin shop và QR nằm trong **Cài đặt**. Đơn online vẫn lưu trong
+`storefront_orders` và không tự cộng vào doanh thu.
+
+Trong **Sản phẩm**, gõ tên nhóm mới hoặc chọn nhóm đã có. Nếu để trống
+**Phân loại trên menu**, app dùng nhóm sản phẩm. Món mới và bản sao mặc định
+ẩn trên app. Chọn **Đang bán online** để hiển thị. Tắt **Đang bán** sẽ ẩn món
+ngay cả khi đã bật bán online. Chọn **Tạm hết món** nếu muốn khách thấy món
+nhưng không thể đặt.
+
+Có thể chọn **Thiết lập công thức sau** khi chưa có giá vốn. Khi có đủ dữ liệu,
+bấm **Sửa**, bỏ chọn mục này rồi chọn thành phần công thức và bao bì.
+Topping tùy chọn trên app có giá cộng thêm riêng, tách biệt với nguyên liệu
+trong công thức.
 
 Thiết lập một lần trên server có cấu hình MongoDB đúng của tiệm:
 
@@ -187,6 +220,19 @@ Script chuẩn bị tổ chức và điểm bán nếu còn thiếu, rồi lưu 
 và `STOREFRONT_ORGANIZATION_ID` vào `.env.local`. Khởi động lại server để áp dụng.
 API v2 chọn điểm bán mặc định đang hoạt động của tổ chức đã cấu hình. Có thể
 chọn điểm bán khác cùng tổ chức bằng header `x-location-id`.
+
+### Hợp nhất danh mục trên database cũ
+
+Chạy `bun run db:merge-products` để xem số món dự kiến nhập và ghép theo tên.
+Script dừng khi có nhiều kết quả trùng tên, khác cửa hàng, chênh giá hoặc
+xung đột trạng thái bán. Khi chuyển đổi, tạm dừng chỉnh sửa món, sao lưu và
+chạy `bun run db:merge-products --apply`. Có thể thêm `--import-only=5` để
+chỉ thực hiện nếu đúng 5 món được nhập riêng và không ghép món nào.
+
+`products` là nguồn dữ liệu duy nhất. Script giữ menu cũ tại
+`storefront_products_before_merge` và tạo view chỉ đọc `storefront_products`
+cho app đặt món. Sau khi chuyển, dùng trang **Sản phẩm** của bản web mới
+để chỉnh sửa. Chạy lại script trên database đã chuyển sẽ không nhập lại dữ liệu.
 
 ### Chi phí
 

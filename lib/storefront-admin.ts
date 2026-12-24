@@ -1,3 +1,4 @@
+import { catalogStoreId } from "@/lib/product-catalog";
 import "server-only";
 import { getMongoClient } from "@/lib/mongo-client";
 import { isSameOrigin } from "@/lib/request-origin";
@@ -12,7 +13,7 @@ export function adminStore(request: Request) {
   return new CommerceStore(
     db,
     client,
-    process.env.STOREFRONT_STORE_ID || "milk-shop",
+    catalogStoreId(),
   );
 }
 export function adminOk(data: unknown) {

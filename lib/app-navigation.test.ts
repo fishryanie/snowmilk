@@ -1,10 +1,13 @@
 import { expect, test } from 'bun:test';
 import { resolveNavigation, navigationAreas as areas } from '@/lib/app-navigation';
 
-test('navigation has five primary areas with a daily-work destination for each', () => {
+test('navigation has independent primary areas with a daily-work destination for each', () => {
   expect(areas.map(({ id, links }) => [id, links[0].href])).toEqual([
     ['overview', '/dashboard'],
     ['income', '/income'],
+    ['sales', '/storefront/orders'],
+    ['zalo', '/zalo'],
+    ['package', '/products'],
     ['purchases', '/purchases'],
     ['finance', '/expenses'],
     ['settings', '/storefront/settings'],
@@ -21,7 +24,7 @@ test('navigation has five primary areas with a daily-work destination for each',
 
 test('deep links select their area without matching unrelated path prefixes', () => {
   expect(resolveNavigation('/')).toMatchObject({ areaId: 'overview' });
-  expect(resolveNavigation('/zalo/settings')).toMatchObject({ areaId: 'income', route: { href: '/zalo' } });
+  expect(resolveNavigation('/zalo/settings')).toMatchObject({ areaId: 'zalo', route: { href: '/zalo' } });
   expect(resolveNavigation('/storefront/settings')).toMatchObject({ areaId: 'settings' });
   expect(resolveNavigation('/settings')).toBeUndefined();
   expect(resolveNavigation('/equipment')).toBeUndefined();

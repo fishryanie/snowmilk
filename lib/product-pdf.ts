@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
-import { calculateSterilizationCost } from "@/lib/calculations/product-onboarding";
 import {
   DEFAULT_BUSINESS_PROFILE,
   type BusinessProfile,
 } from "@/lib/business-profile";
-import { formatDate, formatNumber } from "@/lib/formatters";
+import { productProfit } from "@/lib/calculations/costing";
+import { formatDate, formatGrossMargin, formatNumber, grossMarginBand, marginBands } from "@/lib/formatters";
 
 export type ProductPdfRecord = {
   code: string;
@@ -15,13 +15,11 @@ export type ProductPdfRecord = {
   productMode?: "legacy" | "recipe" | "composed";
   recipeCode?: string;
   recipeName?: string;
-  milkMl?: number;
   sellingPrice: number;
   fullCost?: number;
 };
 
 type ProductPdfOptions = {
-  includeSterilizationCost?: boolean;
   generatedAt?: Date;
   businessProfile?: Pick<BusinessProfile, "displayName" | "wordmark">;
 };
@@ -32,11 +30,10 @@ type TableColumn = {
     | "code"
     | "name"
     | "recipe"
-    | "volume"
     | "sellingPrice"
-    | "sterilizationCost"
     | "fullCost"
-    | "profit";
+    | "profit"
+    | "margin";
   label: string;
   width: number;
   align: "left" | "right" | "center";
@@ -72,46 +69,21 @@ function currency(value: number) {
   return `${formatNumber(Math.round(value))} đ`;
 }
 
-function tableColumns(includeSterilizationCost: boolean): TableColumn[] {
-  if (includeSterilizationCost) {
-    return [
-      { key: "index", label: "STT", width: 28, align: "center" },
-      { key: "code", label: "Mã SP", width: 60, align: "left" },
-      { key: "name", label: "Sản phẩm", width: 155, align: "left" },
-      { key: "recipe", label: "Công thức", width: 135, align: "left" },
-      { key: "volume", label: "Dung tích", width: 60, align: "right" },
-      { key: "sellingPrice", label: "Giá bán", width: 80, align: "right" },
-      {
-        key: "sterilizationCost",
-        label: "Tiệt trùng",
-        width: 72,
-        align: "right",
-      },
-      { key: "fullCost", label: "Full cost", width: 85, align: "right" },
-      { key: "profit", label: "Lãi gộp/SP", width: 95, align: "right" },
-    ];
-  }
-
-  const baseColumns: TableColumn[] = [
-    { key: "index", label: "STT", width: 28, align: "center" },
-    { key: "code", label: "Mã SP", width: 62, align: "left" },
-    { key: "name", label: "Sản phẩm", width: 170, align: "left" },
-    { key: "recipe", label: "Công thức", width: 155, align: "left" },
-    { key: "volume", label: "Dung tích", width: 64, align: "right" },
-    { key: "sellingPrice", label: "Giá bán", width: 88, align: "right" },
-  ];
-  baseColumns.push(
-    { key: "fullCost", label: "Full cost", width: 88, align: "right" },
-    { key: "profit", label: "Lãi gộp/SP", width: 88, align: "right" },
-  );
-  return baseColumns;
-}
+const columns: TableColumn[] = [
+  { key: "index", label: "STT", width: 28, align: "center" },
+  { key: "code", label: "Mã SP", width: 62, align: "left" },
+  { key: "name", label: "Sản phẩm", width: 180, align: "left" },
+  { key: "recipe", label: "Công thức", width: 148, align: "left" },
+  { key: "sellingPrice", label: "Giá bán", width: 88, align: "right" },
+  { key: "fullCost", label: "Full cost", width: 88, align: "right" },
+  { key: "profit", label: "Lãi gộp/SP", width: 88, align: "right" },
+  { key: "margin", label: "Biên lãi gộp", width: 76, align: "right" },
+];
 
 function addPageHeader(
   doc: PDFKit.PDFDocument,
   generatedAt: Date,
   productCount: number,
-  includeSterilizationCost: boolean,
   businessName: string,
 ) {
   doc
@@ -142,16 +114,11 @@ function addPageHeader(
       lineBreak: false,
     });
 
-  if (includeSterilizationCost) {
-    doc
-      .fillColor(MUTED_COLOR)
-      .fontSize(8)
-      .text(
-        "Full cost và lãi gộp đã bao gồm phí tiệt trùng.",
-        PAGE_MARGIN,
-        79,
-        { width: 420, lineBreak: false },
-      );
+  let legendX = PAGE_MARGIN;
+  for (const band of marginBands) {
+    doc.circle(legendX + 3, 80, 3).fill(band.color);
+    doc.fillColor(INK_COLOR).fontSize(8).text(band.label, legendX + 10, 75, { lineBreak: false });
+    legendX += doc.widthOfString(band.label) + 28;
   }
 
   doc
@@ -189,22 +156,18 @@ function drawTableHeader(
 function rowValues(
   record: ProductPdfRecord,
   index: number,
-  includeSterilizationCost: boolean,
 ) {
-  const sterilizationCost = includeSterilizationCost
-    ? calculateSterilizationCost(Number(record.milkMl ?? 0))
-    : 0;
-  const fullCost = Number(record.fullCost ?? 0) + sterilizationCost;
+  const { cost, profit, margin } = productProfit(record);
   return {
     index: String(index + 1),
     code: record.code || "-",
     name: `${record.name || "-"}\n${record.groupName || (record.productMode === "recipe" ? "Luồng mới" : "Dữ liệu cũ")}`,
     recipe: record.recipeName || record.recipeCode || "Nguyên liệu trực tiếp",
-    volume: `${formatNumber(Number(record.milkMl ?? 0))} ml`,
     sellingPrice: currency(Number(record.sellingPrice ?? 0)),
-    sterilizationCost: currency(sterilizationCost),
-    fullCost: currency(fullCost),
-    profit: currency(Number(record.sellingPrice ?? 0) - fullCost),
+    fullCost: cost === null ? "—" : currency(cost),
+    profit: profit === null ? "—" : currency(profit),
+    margin: formatGrossMargin(margin),
+    profitColor: grossMarginBand(margin)?.color,
   };
 }
 
@@ -242,7 +205,7 @@ function drawTableRow(
   let x = PAGE_MARGIN;
   for (const column of columns) {
     doc
-      .fillColor(INK_COLOR)
+      .fillColor(column.key === "profit" || column.key === "margin" ? values.profitColor ?? INK_COLOR : INK_COLOR)
       .fontSize(8.2)
       .text(values[column.key], x + 4, y + 5, {
         width: column.width - 8,
@@ -271,8 +234,6 @@ export async function createProductPdf(
   const generatedAt = options.generatedAt ?? new Date();
   const businessProfile = options.businessProfile ?? DEFAULT_BUSINESS_PROFILE;
   const businessName = businessProfile.wordmark.toUpperCase();
-  const includeSterilizationCost = Boolean(options.includeSterilizationCost);
-  const columns = tableColumns(includeSterilizationCost);
 
   return await new Promise<Buffer>((resolve, reject) => {
     const doc = new PDFDocument({
@@ -302,13 +263,12 @@ export async function createProductPdf(
       doc,
       generatedAt,
       records.length,
-      includeSterilizationCost,
       businessName,
     );
     let y = drawTableHeader(doc, columns, TABLE_TOP);
 
     records.forEach((record, index) => {
-      const values = rowValues(record, index, includeSterilizationCost);
+      const values = rowValues(record, index);
       const expectedHeight = rowHeight(doc, columns, values);
       if (y + expectedHeight > doc.page.height - FOOTER_HEIGHT - 12) {
         doc.addPage();
@@ -316,7 +276,6 @@ export async function createProductPdf(
           doc,
           generatedAt,
           records.length,
-          includeSterilizationCost,
           businessName,
         );
         y = drawTableHeader(doc, columns, TABLE_TOP);

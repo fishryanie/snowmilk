@@ -54,21 +54,43 @@ const ProductSchema = new Schema(
     },
     toppingName: { type: String, trim: true },
     sizeName: { type: String, trim: true },
-    milkMl: { type: Number, min: 0, default: 0 },
+    milkMl: { type: Number, min: 0 },
     toppingGrams: { type: Number, min: 0, default: 0 },
     sellingPrice: { type: Number, min: 0, required: true },
+    storeId: String,
+    // Keep the published identifier when merging an existing recipe with an online item.
+    onlineId: Schema.Types.ObjectId,
+    revision: { type: Number, default: 1, min: 0 },
+    category: { type: String, trim: true, maxlength: 80 },
+    description: { type: String, trim: true, maxlength: 800 },
+    imageUrl: String,
+    imagePosition: String,
+    badge: { type: String, trim: true, maxlength: 30 },
+    unit: { type: String, trim: true, default: "phần" },
+    status: { type: String, enum: ["available", "sold_out", "hidden"], default: "hidden" },
+    sortOrder: { type: Number, default: 0, min: 0 },
+    maxToppings: { type: Number, min: 1 },
+    toppings: [{
+      _id: false,
+      id: { type: String, required: true },
+      name: { type: String, required: true },
+      price: { type: Number, required: true, min: 0 },
+      available: { type: Boolean, required: true },
+    }],
     milkCost: { type: Number, min: 0, default: 0 },
     recipeCost: { type: Number, min: 0, default: 0 },
     toppingCost: { type: Number, min: 0, default: 0 },
     ingredientItems: { type: [ProductIngredientItemSchema], default: [] },
     packagingCost: { type: Number, min: 0, default: 0 },
     packagingItems: { type: [ProductPackagingItemSchema], default: [] },
-    extraCost: { type: Number, min: 0, default: 0 },
+    // Legacy field retained for cleanup when a formula is saved or repriced.
+    extraCost: { type: Number, min: 0 },
     overheadCost: { type: Number, min: 0, default: 0 },
     variableCost: { type: Number, min: 0, default: 0 },
     allocatedFixedCost: { type: Number, min: 0, default: 0 },
     fullCost: { type: Number, min: 0, default: 0 },
     hasCostWarning: { type: Boolean, default: false },
+    costEstimateNote: { type: String, trim: true, maxlength: 500 },
     note: { type: String, trim: true },
     isActive: { type: Boolean, default: true },
     ...traceFields,
@@ -83,7 +105,9 @@ const cachedProductModel = mongoose.models.Product;
 if (
   process.env.NODE_ENV !== "production" &&
   cachedProductModel &&
-  (!cachedProductModel.schema.path("extraCost") ||
+  (!cachedProductModel.schema.path("onlineId") ||
+    cachedProductModel.schema.path("extraCost")?.options.default !== undefined ||
+    !cachedProductModel.schema.path("costEstimateNote") ||
     !cachedProductModel.schema.path("ingredientItems") ||
     !cachedProductModel.schema.path("groupName"))
 ) {

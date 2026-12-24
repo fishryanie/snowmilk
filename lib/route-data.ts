@@ -20,7 +20,6 @@ export function routeDataUrls(path: string, v2 = false, now = new Date()): strin
     case "/divestments": return ["/api/divestment-claims?v=0"];
     case "/reports": return [dashboard];
     case "/storefront/orders": return ["/api/storefront-admin/orders?"];
-    case "/storefront/products": return ["/api/storefront-admin/catalog"];
     case "/storefront/settings": return ["/api/storefront-admin/settings"];
     default: return [];
   }

@@ -3,6 +3,7 @@ import { receiptExtractionSchema } from "@/lib/validators/receipt";
 import { normalizeReceipt, receiptImageId, type ReceiptCatalogItem } from "@/lib/receipt";
 import { ReceiptScanError, receiptModelName, receiptProviderError } from "@/lib/receipt-provider";
 import { connectMongo } from "@/lib/mongodb";
+import { BATCH_CATEGORY } from "@/lib/ingredient-code";
 import { Ingredient } from "@/models/Ingredient";
 import { consumeReceiptScanBudget } from "./receipt-scan-budget";
 
@@ -25,7 +26,7 @@ export async function scanReceipt(imageBase64: string, signal?: AbortSignal) {
   const receiptId = receiptImageId(imageBase64);
   await connectMongo();
   await consumeReceiptScanBudget();
-  const records = await Ingredient.find({ isActive: true }).limit(500)
+  const records = await Ingredient.find({ isActive: true, category: { $ne: BATCH_CATEGORY } }).limit(500)
     .select("_id name code category purchaseUnit packageQuantity costUnit").lean();
   const catalog: ReceiptCatalogItem[] = records.map((item) => ({
     id: String(item._id), name: String(item.name), code: String(item.code),

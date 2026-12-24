@@ -3,6 +3,7 @@ import {
   applySellingFixedCost,
   calculateIngredientCostWithUnits,
   calculatePurchasePricing,
+  productProfit,
 } from "./costing";
 
 describe("selling cost allocation", () => {
@@ -16,6 +17,20 @@ describe("selling cost allocation", () => {
   test("does not turn an allocation alone into a valid selling cost", () => {
     expect(applySellingFixedCost({ variableCost: 0, allocatedFixedCost: 600, fullCost: 600 }, 200).fullCost)
       .toBe(0);
+  });
+});
+
+describe("catalog gross margin", () => {
+  test("divides profit by price and preserves losses", () => {
+    expect(productProfit({ sellingPrice: 40000, fullCost: 24000 }).margin).toBe(0.4);
+    expect(productProfit({ sellingPrice: 20000, fullCost: 25000 }).margin).toBe(-0.25);
+    expect(productProfit({ sellingPrice: 20000, fullCost: 20000 }).margin).toBe(0);
+  });
+
+  test("does not invent a margin without a price or a known cost", () => {
+    expect(productProfit({ sellingPrice: 0, fullCost: 1500 }).margin).toBeNull();
+    expect(productProfit({ sellingPrice: 20000, fullCost: 0, productMode: "legacy" }).margin).toBeNull();
+    expect(productProfit({ sellingPrice: 20000 }).profit).toBeNull();
   });
 });
 

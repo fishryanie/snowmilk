@@ -1,6 +1,6 @@
 'use client';
 
-import { DownOutlined } from '@ant-design/icons';
+import { DownOutlined, EllipsisOutlined } from '@ant-design/icons';
 import { OutlineIcon } from '@/components/common/outline-icon';
 import Link from 'next/link';
 import { useId, useState, type ComponentProps } from 'react';
@@ -20,6 +20,8 @@ function NavigationLink({ href, v2Enabled, isCurrent, ...props }: Omit<Component
   return <Link href={href} onPointerEnter={prefetch} onFocus={prefetch} onTouchStart={prefetch} onNavigate={prefetch} {...props} />;
 }
 
+const mobileTabs = new Set<NavigationArea['id']>(['overview', 'income', 'purchases', 'finance']);
+
 export function PrimaryNavigation({ areas, activeArea, pathname, v2Enabled, compact }: {
   areas: NavigationArea[];
   activeArea?: NavigationArea['id'];
@@ -27,30 +29,49 @@ export function PrimaryNavigation({ areas, activeArea, pathname, v2Enabled, comp
   v2Enabled: boolean;
   compact?: boolean;
 }) {
+  const moreId = useId();
+  const moreAreas = areas.filter(({ id }) => !mobileTabs.has(id));
+
+  function areaLink(area: NavigationArea, inMenu = false) {
+    const destination = area.links[0].href;
+    const isCurrent = pathname === destination || (pathname === '/' && area.id === 'overview');
+    return (
+      <NavigationLink
+        key={area.id}
+        href={destination}
+        v2Enabled={v2Enabled}
+        isCurrent={isCurrent}
+        aria-current={isCurrent ? 'page' : area.id === activeArea ? 'location' : undefined}
+        className={styles.sidebarLink}
+        data-desktop-only={inMenu || mobileTabs.has(area.id) ? undefined : true}
+        title={compact ? area.label : undefined}
+        aria-label={compact ? area.label : undefined}
+        onClick={inMenu ? (event) => event.currentTarget.parentElement?.hidePopover() : undefined}
+      >
+        <span className={styles.sidebarIcon} aria-hidden='true'><OutlineIcon name={area.id} /></span>
+        <span className={styles.primaryLabel}>{area.label}</span>
+      </NavigationLink>
+    );
+  }
+
   return (
     <nav
       aria-label='Điều hướng chính'
       className={`${styles.sidebarNav}${compact ? ` ${styles.compact}` : ''}`}
     >
-      {areas.map((area) => {
-        const destination = area.links[0].href;
-        const isCurrent = pathname === destination || (pathname === '/' && area.id === 'overview');
-        return (
-          <NavigationLink
-            key={area.id}
-            href={destination}
-            v2Enabled={v2Enabled}
-            isCurrent={isCurrent}
-            aria-current={isCurrent ? 'page' : area.id === activeArea ? 'location' : undefined}
-            className={styles.sidebarLink}
-            title={compact ? area.label : undefined}
-            aria-label={compact ? area.label : undefined}
-          >
-            <span className={styles.sidebarIcon} aria-hidden='true'><OutlineIcon name={area.id} /></span>
-            <span className={styles.primaryLabel}>{area.label}</span>
-          </NavigationLink>
-        );
-      })}
+      {areas.map((area) => areaLink(area))}
+      {moreAreas.length > 0 ? (
+        <>
+          <button type='button' popoverTarget={moreId} className={`${styles.sidebarLink} ${styles.mobileMore}`}
+            aria-current={moreAreas.some(({ id }) => id === activeArea) ? 'location' : undefined}>
+            <EllipsisOutlined aria-hidden='true' />
+            Thêm
+          </button>
+          <div key={pathname} id={moreId} popover='auto' className={styles.mobileMenu}>
+            {moreAreas.map((area) => areaLink(area, true))}
+          </div>
+        </>
+      ) : null}
     </nav>
   );
 }

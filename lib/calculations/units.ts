@@ -28,6 +28,12 @@ function definitionFor(unit: string) {
   return unitAliases.get(normalizeUnit(unit));
 }
 
+export function canConvertQuantity(fromUnit: string, toUnit: string) {
+  if (normalizeUnit(fromUnit) === normalizeUnit(toUnit)) return true;
+  const from = definitionFor(fromUnit);
+  return !!from && from.dimension === definitionFor(toUnit)?.dimension;
+}
+
 export function convertQuantity(
   quantity: number,
   fromUnit: string,

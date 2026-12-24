@@ -8,7 +8,6 @@ import {
 import { createHash, randomBytes } from "node:crypto";
 import {
   defaultSettings,
-  getMaxToppings,
   type ShopProduct,
   type ShopSettings,
   type ShopOrder,
@@ -26,9 +25,17 @@ import {
   productDeleteSchema,
   settingsSchema,
 } from "./validation";
+import { onlineFields, onlineStatus, type OnlineFields } from "../product-catalog";
 import { quoteCart, transitions } from "./quote";
 
-type ProductDoc = Omit<ShopProduct, "id"> & {
+type ProductDoc = OnlineFields & {
+  onlineId?: ObjectId | null;
+  code: string;
+  name: string;
+  sellingPrice: number;
+  groupName: string;
+  isActive: boolean;
+  hasCostWarning?: boolean;
   _id: ObjectId;
   storeId: string;
   revision: number;
@@ -52,38 +59,25 @@ type OrderDoc = Omit<
   receipt?: { data: Binary | Buffer; mime: string; uploadedAt: Date };
 };
 type OrderStateDoc = Pick<OrderDoc, "_id" | "status">;
-const productDto = ({
-  _id,
-  name,
-  category,
-  description,
-  price,
-  imageUrl,
-  imagePosition,
-  badge,
-  unit,
-  status,
-  toppings,
-  toppingSelection,
-  maxToppings,
-  sortOrder,
-  revision,
-}: ProductDoc): ShopProduct => ({
-  id: String(_id),
-  name,
-  category,
-  description,
-  price,
-  imageUrl,
-  imagePosition,
-  badge,
-  unit,
-  status,
-  toppings,
-  maxToppings: getMaxToppings({ maxToppings, toppingSelection }),
-  sortOrder,
-  revision,
+const productDto = (product: ProductDoc): ShopProduct => ({
+  ...onlineFields(product),
+  id: String(product.onlineId ?? product._id),
+  name: product.name,
+  category: product.category || product.groupName,
+  price: product.sellingPrice,
+  status: onlineStatus(product),
+  revision: product.revision,
 });
+
+function publishedIds(ids: ObjectId[]) {
+  return {
+    $or: [
+      { onlineId: { $in: ids } },
+      { onlineId: null, _id: { $in: ids } },
+    ],
+  };
+}
+
 const orderDto = (o: OrderDoc): ShopOrder => ({
   id: String(o._id),
   code: o.code,
@@ -107,7 +101,7 @@ export class CommerceStore {
     readonly storeId: string,
   ) {}
   get products() {
-    return this.db.collection<ProductDoc>("storefront_products");
+    return this.db.collection<ProductDoc>("products");
   }
   get orders() {
     return this.db.collection<OrderDoc>("storefront_orders");
@@ -126,7 +120,7 @@ export class CommerceStore {
       .find(
         {
           storeId: this.storeId,
-          ...(admin ? {} : { status: { $ne: "hidden" } }),
+          ...(admin ? {} : { isActive: { $ne: false }, status: { $in: ["available", "sold_out"] } }),
         },
         { session },
       )
@@ -143,7 +137,7 @@ export class CommerceStore {
       .find(
         {
           storeId: this.storeId,
-          _id: { $in: cart.map((l) => new ObjectId(l.productId)) },
+          ...publishedIds(cart.map((l) => new ObjectId(l.productId))),
         },
         { session },
       )
@@ -155,7 +149,8 @@ export class CommerceStore {
     );
   }
   async saveProduct(input: unknown, id?: string) {
-    const { expectedRevision, ...product } = productUpdateSchema.parse(input);
+    const { expectedRevision, ...item } = productUpdateSchema.parse(input);
+    const product = { ...onlineFields(item), name: item.name, sellingPrice: item.price };
     const now = new Date();
     if (id) {
       if (!ObjectId.isValid(id))
@@ -164,7 +159,7 @@ export class CommerceStore {
         throw new CommerceError("Tải lại sản phẩm trước khi lưu.", 409);
       const result = await this.products.updateOne(
         {
-          _id: new ObjectId(id),
+          ...publishedIds([new ObjectId(id)]),
           storeId: this.storeId,
           revision: expectedRevision,
         },
@@ -179,9 +174,14 @@ export class CommerceStore {
     }
     if ((await this.products.countDocuments({ storeId: this.storeId })) >= 500)
       throw new CommerceError("Menu tối đa 500 sản phẩm.");
+    const _id = new ObjectId();
     const result = await this.products.insertOne({
       ...product,
-      _id: new ObjectId(),
+      _id,
+      code: `WEB-${_id}`,
+      groupName: item.category,
+      isActive: true,
+      hasCostWarning: true,
       storeId: this.storeId,
       revision: 1,
       createdAt: now,
@@ -193,12 +193,13 @@ export class CommerceStore {
     const { expectedRevision } = productDeleteSchema.parse(input);
     if (!ObjectId.isValid(id))
       throw new CommerceError("Mã sản phẩm không hợp lệ.");
-    const result = await this.products.deleteOne({
-      _id: new ObjectId(id),
+    // A legacy "remove from menu" request must never delete the recipe.
+    const result = await this.products.updateOne({
+      ...publishedIds([new ObjectId(id)]),
       storeId: this.storeId,
       revision: expectedRevision,
-    });
-    if (!result.deletedCount)
+    }, { $set: { status: "hidden", updatedAt: new Date() }, $inc: { revision: 1 } });
+    if (!result.matchedCount)
       throw new CommerceError(
         "Món đã được sửa hoặc đã bị xóa. Tải lại menu trước khi xóa.",
         409,

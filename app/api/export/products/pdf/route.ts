@@ -12,14 +12,12 @@ const productSchema = z.object({
   productMode: z.enum(["legacy", "recipe", "composed"]).optional(),
   recipeCode: z.string().trim().max(120).optional(),
   recipeName: z.string().trim().max(240).optional(),
-  milkMl: z.number().finite().nonnegative().optional(),
   sellingPrice: z.number().finite().nonnegative(),
   fullCost: z.number().finite().nonnegative().optional(),
 });
 
 const requestSchema = z.object({
   products: z.array(productSchema).min(1).max(500),
-  includeSterilizationCost: z.boolean().optional(),
 });
 
 export async function POST(request: Request) {
@@ -31,7 +29,6 @@ export async function POST(request: Request) {
 
     const businessProfile = await loadBusinessProfile();
     const pdf = await createProductPdf(parsed.data.products, {
-      includeSterilizationCost: parsed.data.includeSterilizationCost,
       businessProfile,
     });
     return new Response(new Uint8Array(pdf), {

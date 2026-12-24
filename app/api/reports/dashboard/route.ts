@@ -18,6 +18,7 @@ import {
 } from "@/lib/dashboard-queries";
 import { Divestment } from "@/models/Divestment";
 import { Expense } from "@/models/Expense";
+import { loadSellerEstimator } from "@/services/best-sellers.service";
 import { Purchase } from "@/models/Purchase";
 import {
   isVietnamDateKey,
@@ -49,6 +50,7 @@ export async function GET(request: Request) {
       expenseFacets,
       cumulativeSales,
       divestments,
+      estimateSellers,
     ] = await Promise.all([
       listFinanceSources(),
       Revenue.find({ saleDate: dateFilter })
@@ -59,6 +61,7 @@ export async function GET(request: Request) {
       Divestment.find({})
         .select("amount claims.sourceId claims.sourceType claims.amount")
         .lean(),
+      loadSellerEstimator(),
     ]);
     const purchases = purchaseFacets[0]?.period ?? [];
     const expenses = expenseFacets[0]?.period ?? [];
@@ -130,6 +133,7 @@ export async function GET(request: Request) {
     });
     const response = apiSuccess({
       ...report,
+      ...estimateSellers(purchases),
       kpis: {
         ...report.kpis,
         businessCashBalance: businessCash.remainingBalance,

@@ -27,6 +27,7 @@
 .sidebarIcon { display: grid; place-items: center; }
 .compact .sidebarLink { justify-content: center; padding-inline: 0; }
 .compact .primaryLabel { display: none; }
+.sidebarNav .mobileMore, .mobileMenu { display: none; }
 
 .sectionNav { min-inline-size: 0; }
 .sectionRow, .moreRow { display: flex; align-items: center; gap: 4px; }
@@ -89,7 +90,9 @@
 @media (max-width: 991px) {
   .sidebarNav {
     grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-columns: minmax(44px, 1fr);
+    overflow-x: auto;
+    scrollbar-width: none;
     gap: 2px;
     padding: 0;
     border-top: 0;
@@ -105,8 +108,44 @@
     text-align: center;
     line-height: 1.3;
   }
+  @supports selector(:popover-open) {
+    .sidebarNav .sidebarLink[data-desktop-only] { display: none; }
+    .sidebarNav .mobileMore {
+      display: flex;
+      border: 0;
+      background: transparent;
+    }
+    .mobileMore :global(.anticon) { font-size: 20px; }
+    .sidebarNav:has(.mobileMenu:popover-open) .mobileMore {
+      color: var(--brand);
+      background: var(--brand-soft);
+    }
+  }
+  .mobileMenu:popover-open {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    position: fixed;
+    inset: auto 8px calc(72px + env(safe-area-inset-bottom)) auto;
+    margin: 0;
+    width: min(360px, 100% - 16px);
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: 0 4px 24px rgb(24 38 63 / 15%);
+  }
+  .mobileMenu .sidebarLink {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    padding-inline: 12px;
+    font-size: .8125rem;
+    color: var(--secondary);
+  }
   .sidebarNav .sidebarLink:is(:hover, [aria-current]) { color: var(--brand); background: var(--brand-soft); box-shadow: none; }
   .sidebarNav .sidebarLink:focus-visible { outline-color: var(--brand); outline-offset: -2px; }
+  .sidebarNav .primaryLabel { text-wrap: balance; }
   .compact .primaryLabel { display: inline; }
   .sectionNav { max-width: 100%; }
   .sectionRow, .moreRow { overflow-x: auto; scrollbar-width: thin; gap: 2px; }
@@ -138,6 +177,6 @@
 }
 @media (max-width: 355px) {
   .shortcuts::before { display: none; }
-  .sidebarNav .sidebarLink { font-size: .625rem; padding-inline: 0; letter-spacing: -.025em; }
+  .sidebarNav > .sidebarLink { font-size: .625rem; padding-inline: 0; letter-spacing: -.025em; }
   .sectionNav .sectionLink { font-size: .6875rem; padding-inline: 4px; gap: 3px; }
 }

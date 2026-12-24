@@ -10,16 +10,29 @@ export type CostInputs = {
   toppingCost: number;
   packagingCost: number;
   overheadRate: number;
-  extraCost?: number;
   allocatedFixedCost: number;
 };
 
 export function calculateProductCost(input: CostInputs) {
   const directCost = input.milkCost + input.toppingCost + input.packagingCost;
-  const overheadCost = directCost * input.overheadRate + (input.extraCost ?? 0);
+  const overheadCost = directCost * input.overheadRate;
   const variableCost = directCost + overheadCost;
   const fullCost = variableCost + input.allocatedFixedCost;
   return { directCost, overheadCost, variableCost, fullCost };
+}
+
+export function productProfit(product: {
+  sellingPrice: number;
+  fullCost?: number | null;
+  productMode?: string;
+}) {
+  const price = product.sellingPrice;
+  const cost = product.fullCost == null || (!product.fullCost && product.productMode !== "composed")
+    ? null
+    : product.fullCost;
+  const profit = cost === null ? null : price - cost;
+  const margin = profit !== null && price > 0 ? profit / price : null;
+  return { price, cost, profit, margin };
 }
 
 export function applySellingFixedCost(cost: {

@@ -5,7 +5,7 @@ export type NavigationRoute = {
 };
 
 export type NavigationArea = {
-  id: 'overview' | 'income' | 'purchases' | 'finance' | 'settings';
+  id: 'overview' | 'income' | 'sales' | 'zalo' | 'package' | 'purchases' | 'finance' | 'settings';
   label: string;
   links: [NavigationRoute, ...NavigationRoute[]];
   moreLabel?: string;
@@ -26,14 +26,26 @@ export const navigationAreas: NavigationArea[] = [
     label: 'Thu nhập',
     links: [
       { href: '/income', label: 'Thu nhập' },
-      { href: '/storefront/orders', label: 'Đơn online', title: 'Đơn hàng online' },
-      { href: '/products', label: 'Món & giá' },
     ],
-    moreLabel: 'Kênh bán',
-    more: [
-      { href: '/storefront/products', label: 'Món trên app' },
-      { href: '/zalo', label: 'Zalo Bot' },
-    ],
+    more: [],
+  },
+  {
+    id: 'sales',
+    label: 'Đơn online',
+    links: [{ href: '/storefront/orders', label: 'Đơn online', title: 'Đơn hàng online' }],
+    more: [],
+  },
+  {
+    id: 'zalo',
+    label: 'Zalo Bot',
+    links: [{ href: '/zalo', label: 'Zalo Bot' }],
+    more: [],
+  },
+  {
+    id: 'package',
+    label: 'Sản phẩm',
+    links: [{ href: '/products', label: 'Sản phẩm' }],
+    more: [],
   },
   {
     id: 'purchases',

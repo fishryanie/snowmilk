@@ -3,7 +3,6 @@ import {
   calculateInlinePackagingUnitCost,
   calculateOnboardingProductCost,
   calculateRecipeCost,
-  calculateSterilizationCost,
 } from "./product-onboarding";
 
 describe("product onboarding costs", () => {
@@ -24,24 +23,6 @@ describe("product onboarding costs", () => {
         packagePrice: 145_000,
       }),
     ).toBe(725);
-  });
-
-  test("calculates the optional sterilization cost from product volume", () => {
-    expect(calculateSterilizationCost(430)).toBe(2_150);
-    expect(calculateSterilizationCost(1_000)).toBe(5_000);
-  });
-
-  test("adds the per-serving utility cost once", () => {
-    const result = calculateOnboardingProductCost({
-      milkCost: 8_000,
-      toppingCost: 1_000,
-      packagingCost: 500,
-      extraCost: 875,
-      overheadRate: 0,
-      allocatedFixedCost: 0,
-    });
-    expect(result.overheadCost).toBe(875);
-    expect(result.fullCost).toBe(10_375);
   });
 
   test("combines milk, topping, packaging, overhead and fixed allocation", () => {

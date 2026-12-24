@@ -50,7 +50,7 @@ describe.skipIf(!uri)("storefront order list (isolated MongoDB)", () => {
   });
   beforeEach(async () => {
     await db.collection("storefront_orders").deleteMany({});
-    await db.collection("storefront_products").deleteMany({});
+    await db.collection("products").deleteMany({});
   });
   afterAll(async () => {
     if (db) {
@@ -166,13 +166,13 @@ describe.skipIf(!uri)("storefront order list (isolated MongoDB)", () => {
   test("deleting active orders leaves the catalogue untouched, including concurrent retries", async () => {
     const doc = order();
     const productId = new ObjectId(doc.quote.lines[0].productId);
-    await db.collection("storefront_products").insertOne({ _id: productId, storeId: "test-shop", stock: 3, revision: 1 });
+    await db.collection("products").insertOne({ _id: productId, storeId: "test-shop", stock: 3, revision: 1 });
     await db.collection("storefront_orders").insertOne(doc);
     const otherStore = new CommerceStore(db, client, "other-shop");
     await expect(otherStore.deleteOrder(String(doc._id))).rejects.toMatchObject({ status: 404 });
     const results = await Promise.allSettled([store.deleteOrder(String(doc._id)), store.deleteOrder(String(doc._id))]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect((await db.collection("storefront_products").findOne({ _id: productId }))?.stock).toBe(3);
+    expect((await db.collection("products").findOne({ _id: productId }))?.stock).toBe(3);
     expect(await db.collection("storefront_orders").findOne({ _id: doc._id })).toBeNull();
     await expect(store.deleteOrder(String(doc._id))).rejects.toMatchObject({ status: 404 });
     await expect(store.deleteOrder("invalid")).rejects.toMatchObject({ status: 404 });
@@ -180,19 +180,19 @@ describe.skipIf(!uri)("storefront order list (isolated MongoDB)", () => {
 
   test("deleting completed/cancelled/expired orders leaves the catalogue untouched", async () => {
     const productId = new ObjectId(order().quote.lines[0].productId);
-    await db.collection("storefront_products").insertOne({ _id: productId, storeId: "test-shop", stock: 3, revision: 1 });
+    await db.collection("products").insertOne({ _id: productId, storeId: "test-shop", stock: 3, revision: 1 });
     for (const [index, status] of (["completed", "cancelled", "expired"] as const).entries()) {
       const doc = order(status, index + 1);
       await db.collection("storefront_orders").insertOne(doc);
       await store.deleteOrder(String(doc._id));
     }
-    expect((await db.collection("storefront_products").findOne({ _id: productId }))?.stock).toBe(3);
+    expect((await db.collection("products").findOne({ _id: productId }))?.stock).toBe(3);
   });
 
   test("cancelling requires a reason, leaves the catalogue untouched and keeps history", async () => {
     const doc = order();
     const productId = new ObjectId(doc.quote.lines[0].productId);
-    await db.collection("storefront_products").insertOne({ _id: productId, storeId: "test-shop", stock: 3, revision: 1 });
+    await db.collection("products").insertOne({ _id: productId, storeId: "test-shop", stock: 3, revision: 1 });
     await db.collection("storefront_orders").insertOne(doc);
     await expect(store.changeStatus(String(doc._id), "cancelled", "")).rejects.toMatchObject({ status: 400 });
     await store.changeStatus(String(doc._id), "cancelled", "Khách đổi ý");
@@ -200,28 +200,28 @@ describe.skipIf(!uri)("storefront order list (isolated MongoDB)", () => {
     const cancelled = await store.adminOrder(String(doc._id));
     expect(cancelled.status).toBe("cancelled");
     expect(cancelled.events.at(-1)?.note).toBe("Khách đổi ý");
-    expect((await db.collection("storefront_products").findOne({ _id: productId }))?.stock).toBe(3);
+    expect((await db.collection("products").findOne({ _id: productId }))?.stock).toBe(3);
     await store.deleteOrder(String(doc._id));
-    expect((await db.collection("storefront_products").findOne({ _id: productId }))?.stock).toBe(3);
+    expect((await db.collection("products").findOne({ _id: productId }))?.stock).toBe(3);
   });
 
   test("summary reads expire only this store's unpaid orders without changing the catalogue", async () => {
     const doc = { ...order("awaiting_payment"), expiresAt: new Date("2020-01-01T00:00:00Z") };
     const other = { ...order("awaiting_payment", 2), storeId: "other-shop", expiresAt: doc.expiresAt };
     const productId = new ObjectId(doc.quote.lines[0].productId);
-    await db.collection("storefront_products").insertOne({ _id: productId, storeId: "test-shop", stock: 3, revision: 1 });
+    await db.collection("products").insertOne({ _id: productId, storeId: "test-shop", stock: 3, revision: 1 });
     await db.collection("storefront_orders").insertMany([doc, other]);
     expect((await store.listAdminOrders()).orders[0].status).toBe("expired");
     expect((await store.listAdminOrders()).orders[0].status).toBe("expired");
-    expect((await db.collection("storefront_products").findOne({ _id: productId }))?.stock).toBe(3);
+    expect((await db.collection("products").findOne({ _id: productId }))?.stock).toBe(3);
     expect((await db.collection("storefront_orders").findOne({ _id: other._id }))?.status).toBe("awaiting_payment");
     expect((await store.order(String(doc._id))).quote.lines[0].imageUrl).toBe(imageUrl);
   });
   test("legacy zero stock never limits checkout or changes product revisions", async () => {
     const productId = new ObjectId("507f1f77bcf86cd799439012");
-    await db.collection("storefront_products").insertOne({
+    await db.collection("products").insertOne({
       _id: productId, storeId: "test-shop", name: "Sữa", category: "Sữa",
-      description: "", price: 25_000, imageUrl: "", badge: "", unit: "ly",
+      description: "", sellingPrice: 25_000, imageUrl: "", badge: "", unit: "ly",
       status: "available", stock: 0, toppings: [], sortOrder: 0, revision: 1,
       createdAt: new Date(), updatedAt: new Date(),
     });
@@ -239,7 +239,7 @@ describe.skipIf(!uri)("storefront order list (isolated MongoDB)", () => {
     expect((await store.checkout(input, "test-owner")).id).toBe(first.id);
     await store.checkout({ ...input, idempotencyKey: crypto.randomUUID() }, "test-owner");
     expect(await db.collection("storefront_orders").countDocuments()).toBe(2);
-    const product = await db.collection("storefront_products").findOne({ _id: productId });
+    const product = await db.collection("products").findOne({ _id: productId });
     expect(product?.stock).toBe(0);
     expect(product?.revision).toBe(1);
   });

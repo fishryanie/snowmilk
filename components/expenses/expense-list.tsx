@@ -124,10 +124,12 @@ export function ExpenseList({ today }: { today: string }) {
               value={first} onChange={date => { if (date) changeMonth(date); }} format="[Tháng] MM/YYYY" />
             <Button type="text" icon={<RightOutlined />} aria-label="Tháng sau" onClick={() => changeMonth(first.add(1, "month"))} />
           </div>
-          <Select className={styles.filter} aria-label="Lọc phân loại" placeholder="Tất cả phân loại" allowClear
-            options={options} value={sourceId} onChange={id => { setSourceId(id); setPage(1); }} />
-          <Input className={styles.search} placeholder="Tìm nội dung" aria-label="Tìm nội dung" allowClear
-            prefix={<SearchOutlined />} value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} />
+          <div className={styles.filters}>
+            <Select className={styles.filter} aria-label="Lọc phân loại" placeholder="Tất cả phân loại" allowClear
+              options={options} value={sourceId} onChange={id => { setSourceId(id); setPage(1); }} />
+            <Input className={styles.search} placeholder="Tìm nội dung" aria-label="Tìm nội dung" allowClear
+              prefix={<SearchOutlined />} value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} />
+          </div>
           {query.data && !query.error ? (
             <div className={styles.summary} aria-live="polite">
               <span>{rows.length} khoản chi</span>

@@ -1,4 +1,5 @@
 import type { PipelineStage } from "mongoose";
+import type { SellerPurchase } from "./calculations/best-sellers";
 import { businessExpenseFilter, expenseLogFilter } from "@/lib/finance";
 import { assetFilter } from "@/lib/facility-expense";
 
@@ -10,7 +11,7 @@ export type FinanceSummary = {
 };
 
 export type InvestmentFacet = {
-  period: Array<{ purchaseDate: Date; totalAmount: number }>;
+  period: Array<SellerPurchase & { purchaseDate: Date; totalAmount: number }>;
   investments: Array<{
     _id: unknown;
     totalAmount: number;
@@ -77,7 +78,17 @@ export function investmentFacetPipeline(dateRange: DateRange): PipelineStage[] {
     $facet: {
       period: [
         { $match: { purchaseDate: dateRange } },
-        { $project: { _id: 0, purchaseDate: 1, totalAmount: 1 } },
+        // Reuse the finance rows. Only send the name for unlinked receipts.
+        { $project: {
+          _id: 0, purchaseDate: 1, totalAmount: 1, ingredientId: 1, itemCode: 1, costUnit: 1,
+          itemName: { $cond: [
+            { $in: [{ $ifNull: ["$itemCode", ""] }, ["", "MUA-LE"]] }, "$itemName", "$$REMOVE",
+          ] },
+          quantity: { $cond: [
+            { $gt: ["$convertedQuantity", 0] }, "$convertedQuantity",
+            { $multiply: ["$packageCount", { $ifNull: ["$packageQuantity", 1] }] },
+          ] },
+        } },
       ],
       summary: financeSummary("$totalAmount", false),
       investments: [

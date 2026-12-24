@@ -1,3 +1,5 @@
+import { catalogStoreId, onlineFields, productScope, revisionFilter } from "@/lib/product-catalog";
+import { DomainError } from "@/services/v2/errors";
 import {
   calculateInlinePackagingUnitCost,
   calculateOnboardingProductCost,
@@ -13,7 +15,6 @@ import {
 import { connectMongo } from "@/lib/mongodb";
 import { DEFAULT_LEGACY_PURCHASE_FUNDING_SOURCE } from "@/lib/purchase-funding";
 import {
-  DEFAULT_PRODUCT_GROUP,
   normalizeProductGroupName,
   productGroupBusinessLineCode,
 } from "@/lib/product-groups";
@@ -299,15 +300,30 @@ async function resolveIngredientUsage(
     category: { $ne: "Bao bì" },
     isActive: true,
   }).lean();
-  const ingredientsById = new Map(
+  return priceIngredientUsage(items, new Map(
     ingredients.map((ingredient) => [String(ingredient._id), ingredient]),
-  );
-  if (ingredientIds.some((id) => !ingredientsById.has(id))) {
-    throw new Error("Có nguyên liệu không tồn tại hoặc đã ngừng kích hoạt.");
-  }
+  ));
+}
 
+type PriceSource = {
+  _id: unknown;
+  code: string;
+  name: string;
+  category: string;
+  costUnit: string;
+  averageUnitCost?: number;
+  hasCostWarning?: boolean;
+};
+
+function priceIngredientUsage(
+  items: ProductOnboardingInput["ingredientItems"],
+  ingredientsById: Map<string, PriceSource>,
+) {
   const resolvedItems = items.map((item) => {
-    const ingredient = ingredientsById.get(item.ingredientId)!;
+    const ingredient = ingredientsById.get(String(item.ingredientId));
+    if (!ingredient || ingredient.category === "Bao bì") {
+      throw new Error("Có thành phần không tồn tại hoặc đã ngừng kích hoạt.");
+    }
     const costUnit = String(ingredient.costUnit ?? "").trim();
     if (!costUnit) throw new Error(`${ingredient.name} chưa có đơn vị cost.`);
     const unitCost = Number(ingredient.averageUnitCost ?? 0);
@@ -332,6 +348,9 @@ async function resolveIngredientUsage(
   );
   const toppingCost = toppingItems.reduce((sum, item) => sum + item.amount, 0);
   return {
+    hasCostWarning: resolvedItems.some(item =>
+      item.unitCost <= 0 || ingredientsById.get(String(item.ingredientId))?.hasCostWarning,
+    ),
     ingredientItems: resolvedItems,
     milkCost: resolvedItems.reduce((sum, item) => sum + item.amount, 0) - toppingCost,
     toppingItems,
@@ -339,7 +358,123 @@ async function resolveIngredientUsage(
   };
 }
 
+function composedProductCosts(
+  sellingPrice: number,
+  usage: ReturnType<typeof priceIngredientUsage>,
+  packagingItems: Array<{ unitCost: number; amount: number }>,
+  costEstimateNote?: string,
+) {
+  const packagingCost = packagingItems.reduce(
+    (total, item) => total + item.amount,
+    0,
+  );
+  const costs = calculateOnboardingProductCost({
+    milkCost: usage.milkCost,
+    toppingCost: usage.toppingCost,
+    packagingCost,
+    ...productCostRates,
+  });
+  const toppingGrams = usage.toppingItems.reduce((total, item) => {
+    try {
+      return total + convertQuantity(item.quantity, item.unit, "g");
+    } catch {
+      return total;
+    }
+  }, 0);
+  return {
+    toppingName: usage.toppingItems
+      .map((item) => item.itemName)
+      .join(", "),
+    toppingGrams,
+    ingredientItems: usage.ingredientItems,
+    milkCost: usage.milkCost,
+    recipeCost: usage.milkCost,
+    toppingCost: usage.toppingCost,
+    packagingCost,
+    packagingItems,
+    overheadCost: costs.overheadCost,
+    variableCost: costs.variableCost,
+    allocatedFixedCost: productCostRates.allocatedFixedCost,
+    fullCost: costs.fullCost,
+    hasCostWarning:
+      Boolean(costEstimateNote) ||
+      usage.hasCostWarning ||
+      packagingItems.some((item) => item.unitCost <= 0) ||
+      costs.fullCost >= sellingPrice,
+  };
+}
+
+type SavedFormula = {
+  _id: string;
+  code: string;
+  revision?: number;
+  costEstimateNote?: string;
+  ingredientItems: ProductOnboardingInput["ingredientItems"];
+  packagingItems: Array<{ ingredientId?: string; quantity: number; unitCost: number; amount: number }>;
+  sellingPrice: number;
+};
+
+// Reprice only the saved formula. Never recreate opening purchases or rewrite online fields.
+export async function refreshComposedCosts(filter: Record<string, unknown>) {
+  const products = await Product.find({ ...filter, productMode: "composed" })
+    .select("code revision ingredientItems packagingItems sellingPrice costEstimateNote")
+    .lean() as SavedFormula[];
+  const skipped: Array<{ code: string; reason: string }> = [];
+  if (!products.length) return { found: 0, updated: 0, skipped };
+  const ids = products.flatMap(product =>
+    [...product.ingredientItems, ...product.packagingItems].map(line => line.ingredientId).filter(Boolean),
+  );
+  const sources = await Ingredient.find({ _id: { $in: ids } })
+    .select("code name category costUnit averageUnitCost hasCostWarning").lean();
+  const byId = new Map<string, PriceSource>(sources.map(item => [String(item._id), item]));
+  const updates = [];
+  for (const product of products) {
+    try {
+      const usage = priceIngredientUsage(product.ingredientItems, byId);
+      const packaging = product.packagingItems.map(item => {
+        const source = byId.get(String(item.ingredientId));
+        if (!source) return item;
+        const unitCost = Number(source.averageUnitCost ?? 0);
+        return { ...item, ingredientName: source.name, costUnit: source.costUnit,
+          unitCost, amount: unitCost * item.quantity };
+      });
+      const costs = composedProductCosts(product.sellingPrice, usage, packaging, product.costEstimateNote);
+      updates.push({ updateOne: {
+        filter: { _id: product._id, ...revisionFilter(product.revision) },
+        update: { $set: costs, $unset: { extraCost: 1, milkMl: 1 } },
+      } });
+    } catch (error) {
+      skipped.push({ code: product.code, reason: error instanceof Error ? error.message : "Kiểm tra công thức" });
+      updates.push({ updateOne: {
+        filter: { _id: product._id, ...revisionFilter(product.revision) },
+        update: { $set: { hasCostWarning: true } },
+      } });
+    }
+  }
+  await Product.bulkWrite(updates);
+  return { found: products.length, updated: updates.length - skipped.length, skipped };
+}
+
 async function buildProductPayload(input: ProductOnboardingInput) {
+  const shared = {
+    name: input.name,
+    sellingPrice: input.sellingPrice,
+    note: input.note,
+    isActive: input.isActive,
+    storeId: catalogStoreId(),
+    ...(input.online ? onlineFields(input.online) : {}),
+  };
+  // Price and presentation edits must preserve any legacy recipe and its costs.
+  if (input.deferCost) {
+    return {
+      payload: {
+        ...shared,
+        groupName: await canonicalProductGroupName(input.groupName),
+        hasCostWarning: true,
+      },
+      packagingCreated: [],
+    };
+  }
   const [usage, groupName] = await Promise.all([
     resolveIngredientUsage(input.ingredientItems),
     canonicalProductGroupName(input.groupName),
@@ -348,54 +483,13 @@ async function buildProductPayload(input: ProductOnboardingInput) {
     null;
   try {
     packagingResult = await resolvePackaging(input.packagingItems);
-    const packagingCost = packagingResult.items.reduce(
-      (total, item) => total + item.amount,
-      0,
-    );
-    const costs = calculateOnboardingProductCost({
-      milkCost: usage.milkCost,
-      toppingCost: usage.toppingCost,
-      packagingCost,
-      ...productCostRates,
-      extraCost: input.extraCost,
-    });
-    const toppingGrams = usage.toppingItems.reduce((total, item) => {
-      try {
-        return total + convertQuantity(item.quantity, item.unit, "g");
-      } catch {
-        return total;
-      }
-    }, 0);
-    const milkMl = input.milkMl;
     return {
       payload: {
-        name: input.name,
+        ...shared,
         groupName,
         productMode: "composed",
-        sizeName: milkMl > 0 ? `${milkMl} ml` : "",
-        milkMl,
-        toppingName: usage.toppingItems
-          .map((item) => item.itemName)
-          .join(", "),
-        toppingGrams,
-        ingredientItems: usage.ingredientItems,
-        sellingPrice: input.sellingPrice,
-        milkCost: usage.milkCost,
-        recipeCost: usage.milkCost,
-        toppingCost: usage.toppingCost,
-        packagingCost,
-        packagingItems: packagingResult.items,
-        extraCost: input.extraCost,
-        overheadCost: costs.overheadCost,
-        variableCost: costs.variableCost,
-        allocatedFixedCost: productCostRates.allocatedFixedCost,
-        fullCost: costs.fullCost,
-        hasCostWarning:
-          usage.ingredientItems.some((item) => item.unitCost <= 0) ||
-          packagingResult.items.some((item) => item.unitCost <= 0) ||
-          costs.fullCost >= input.sellingPrice,
-        isActive: input.isActive,
-        note: input.note,
+        costEstimateNote: input.costEstimateNote,
+        ...composedProductCosts(input.sellingPrice, usage, packagingResult.items, input.costEstimateNote),
       },
       packagingCreated: packagingResult.created,
     };
@@ -413,7 +507,7 @@ export async function loadProductOnboardingData() {
   const asOfDate = vietnamDateKey(now);
   const [products, groups, ingredients, purchases] =
     await Promise.all([
-      Product.find().sort({ createdAt: -1 }).lean(),
+      Product.find(productScope()).sort({ createdAt: -1 }).lean(),
       ProductGroup.find({ isActive: true }).sort({ name: 1 }).lean(),
       Ingredient.find({ isActive: true }).sort({ name: 1 }).lean(),
       Purchase.find({
@@ -431,7 +525,7 @@ export async function loadProductOnboardingData() {
     asOfDate,
     updatedAt: now,
   });
-  const groupNames = new Set<string>([DEFAULT_PRODUCT_GROUP]);
+  const groupNames = new Set<string>();
   for (const group of groups) {
     groupNames.add(normalizeProductGroupName(group.name));
   }
@@ -454,6 +548,7 @@ export async function loadProductOnboardingData() {
 export async function createOnboardedProduct(input: ProductOnboardingInput) {
   await connectMongo();
   const duplicate = await Product.exists({
+    ...productScope(),
     name: new RegExp(`^${escapeRegExp(input.name)}$`, "i"),
   });
   if (duplicate) throw new Error("Tên sản phẩm đã tồn tại.");
@@ -483,34 +578,43 @@ export async function updateOnboardedProduct(
 ) {
   await connectMongo();
   const [existing, duplicate] = await Promise.all([
-    Product.findById(id).select("_id").lean(),
+    Product.findOne({ _id: id, ...productScope() }).select("_id revision productMode costEstimateNote").lean(),
     Product.exists({
+      ...productScope(),
       _id: { $ne: id },
       name: new RegExp(`^${escapeRegExp(input.name)}$`, "i"),
     }),
   ]);
   if (!existing) return null;
+  const conflict = new DomainError("Sản phẩm vừa thay đổi. Tải lại danh mục trước khi lưu.", 409);
+  if ((existing.revision ?? 0) !== (input.expectedRevision ?? 0)) throw conflict;
+  if (input.deferCost && existing.productMode === "composed") {
+    throw new DomainError("Hãy giữ công thức của sản phẩm đã tính giá vốn.");
+  }
   if (duplicate) throw new Error("Tên sản phẩm đã tồn tại.");
 
-  const built = await buildProductPayload(input);
+  const built = await buildProductPayload({
+    ...input, costEstimateNote: input.costEstimateNote ?? existing.costEstimateNote,
+  });
   try {
-    const product = await Product.findByIdAndUpdate(
-      id,
+    const product = await Product.findOneAndUpdate(
+      { _id: id, ...productScope(), ...revisionFilter(input.expectedRevision) },
       {
         $set: built.payload,
-        $unset: {
+        $inc: { revision: 1 },
+        $unset: input.deferCost ? {} : {
           recipeId: 1,
           recipeCode: 1,
           recipeName: 1,
           toppingIngredientId: 1,
           sizeId: 1,
+          milkMl: 1,
+          extraCost: 1,
         },
       },
       { returnDocument: "after", runValidators: true },
     );
-    if (!product) {
-      await rollbackPackagingMutations(built.packagingCreated);
-    }
+    if (!product) throw conflict;
     return product;
   } catch (error) {
     await rollbackPackagingMutations(built.packagingCreated);

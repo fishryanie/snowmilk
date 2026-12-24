@@ -26,7 +26,7 @@
   gap: var(--section-gap);
 }
 
-.kpi, .cashMetrics {
+.kpi, .cashMetrics, .bestSellers {
   border: 1px solid var(--line);
   border-radius: var(--card-radius);
   background: var(--surface);
@@ -105,7 +105,45 @@
   color: var(--tone);
 }
 
-.cashMetrics { padding: var(--card-padding); }
+.bestSellers, .cashMetrics { padding: var(--card-padding); }
+.bestSellers p { color: var(--muted); font-size: .875rem; margin: 4px 0 0; }
+.rankings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  margin-top: 20px;
+}
+.rankings h3 { font-size: .9375rem; font-weight: 600; }
+.rankings > div + div { border-left: 1px solid var(--line); padding-left: 32px; }
+@container dashboard (width < 720px) {
+  .rankings { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .rankings > div + div { border: 0; border-top: 1px solid var(--line); padding: 20px 0 0; }
+}
+.bestSellers ol { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 16px; }
+.bestSellers li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  align-items: center;
+  font-size: .875rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.rank {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--muted);
+  background: var(--canvas);
+  font-weight: 700;
+}
+.track { grid-column: 2 / -1; height: 6px; border-radius: 6px; background: var(--brand-soft); }
+.track > div { height: 100%; border-radius: inherit; background: var(--brand-sky); }
+.bestSellers [data-leader="true"] .rank { color: var(--brand-strong); background: var(--brand-soft); }
+.bestSellers [data-leader="true"] .track > div { background: var(--brand); }
+.bestSellers button { display: block; margin: 12px auto 0; }
 .cashMetrics > div {
   gap: 1px;
   margin-top: 16px;

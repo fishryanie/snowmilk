@@ -1,3 +1,7 @@
+import { productScope, revisionFilter } from "@/lib/product-catalog";
+import { batchPayload, checkBatchReferences, refreshBatchCosts } from "./batch.service";
+import { refreshComposedCosts } from "./product-onboarding.service";
+import { DomainError } from "@/services/v2/errors";
 import { connectMongo } from "@/lib/mongodb";
 import {
   applySellingFixedCost,
@@ -41,6 +45,7 @@ import { Product } from "@/models/Product";
 import { Purchase } from "@/models/Purchase";
 import { ProductSize } from "@/models/Size";
 import {
+  BATCH_CATEGORY,
   ingredientCodePrefix,
   nextIngredientCode,
   type IngredientCategory,
@@ -230,6 +235,10 @@ async function purchasePayload(payload: PurchaseInput) {
     throw new Error(
       "Hàng hóa đã chọn không còn tồn tại. Hãy tải lại danh mục và chọn lại.",
     );
+  }
+  if (existingIngredient?.category === BATCH_CATEGORY ||
+      (payload.source === "new" && payload.category === BATCH_CATEGORY)) {
+    throw new DomainError("Bán thành phẩm được tính từ công thức, không nhập mua trực tiếp.");
   }
   if (existingIngredient && !existingIngredient.isActive) {
     throw new Error("Hàng hóa đã ngừng kích hoạt nên không thể nhập thêm.");
@@ -499,6 +508,9 @@ type IngredientForPurchaseSummary = {
   code?: unknown;
   category?: unknown;
   costUnit?: unknown;
+  useReferencePrice?: boolean;
+  referencePackagePrice?: number;
+  packageQuantity?: number;
 };
 
 type PurchaseForSummary = PurchaseQuantityRecord & {
@@ -546,8 +558,10 @@ export async function recalculateIngredientAverages(
   } = {},
 ) {
   await connectMongo();
-  const ingredients = (await Ingredient.find(filter)
-    .select("_id code category costUnit")
+  const ingredients = (await Ingredient.find({
+    $and: [filter, { category: { $ne: BATCH_CATEGORY } }],
+  })
+    .select("_id code category costUnit useReferencePrice referencePackagePrice packageQuantity")
     .lean()) as IngredientForPurchaseSummary[];
   if (ingredients.length === 0) {
     return { found: 0, updated: 0, normalizedPurchases: 0 };
@@ -590,11 +604,13 @@ export async function recalculateIngredientAverages(
             }),
           }))
         : history;
-    const summary = summarizePurchases(normalizedHistory, targetUnit);
+    const averageUnitCost = !history.length && ingredient.useReferencePrice && ingredient.packageQuantity
+      ? (ingredient.referencePackagePrice ?? 0) / ingredient.packageQuantity
+      : summarizePurchases(normalizedHistory, targetUnit).averageUnitCost;
     ingredientUpdates.push({
       updateOne: {
         filter: { _id: ingredient._id },
-        update: { $set: { averageUnitCost: summary.averageUnitCost } },
+        update: { $set: { averageUnitCost } },
       },
     });
 
@@ -623,7 +639,14 @@ export async function recalculateIngredientAverages(
     await Ingredient.bulkWrite(ingredientUpdates, { ordered: false });
   }
 
+  const batchIds = await refreshBatchCosts(ingredientIds);
   if (options.recalculateProducts !== false) {
+    await refreshComposedCosts({
+      $or: [
+        { "ingredientItems.ingredientId": { $in: [...ingredientIds, ...batchIds] } },
+        { "packagingItems.ingredientId": { $in: ingredientIds } },
+      ],
+    });
     const toppingIds = ingredients.flatMap((ingredient) =>
       ingredient.category === "Topping" ? [ingredient._id] : [],
     );
@@ -662,7 +685,8 @@ export async function recalculateProductCosts(
   filter: Record<string, unknown> = {},
 ) {
   await connectMongo();
-  const products = await Product.find(filter)
+  const composed = await refreshComposedCosts(filter);
+  const products = await Product.find({ ...filter, productMode: { $ne: "composed" } })
     .select(
       "_id code toppingIngredientId sizeId toppingGrams isActive",
     )
@@ -708,9 +732,9 @@ export async function recalculateProductCosts(
     await Product.bulkWrite(updates, { ordered: false });
   }
   return {
-    found: products.length,
-    updated: updates.length,
-    skipped,
+    found: products.length + composed.found,
+    updated: updates.length + composed.updated,
+    skipped: [...skipped, ...composed.skipped],
   };
 }
 
@@ -722,6 +746,7 @@ export async function listResources(
     from?: string;
     to?: string;
     expenseLog?: boolean;
+    batchCatalog?: boolean;
     financeSourceId?: string;
   } = {},
 ) {
@@ -730,6 +755,16 @@ export async function listResources(
   const filter: Record<string, unknown> = resource === "expenses"
     ? { ...(options.expenseLog ? expenseLogFilter : businessExpenseFilter) }
     : {};
+  if (resource === "ingredients") {
+    if (options.batchCatalog) {
+      return Ingredient.find({
+        category: { $in: ["Nguyên liệu", BATCH_CATEGORY] },
+        isActive: true,
+      }).select("name code category costUnit averageUnitCost components yieldQuantity yieldEstimated batchCost hasCostWarning note isActive")
+        .sort({ name: 1 }).lean();
+    }
+    filter.category = { $ne: BATCH_CATEGORY };
+  }
   if (resource === "expenses" && options.financeSourceId) filter.financeSourceId = options.financeSourceId;
   if (resource === "purchases" && (options.from || options.to)) {
     filter.purchaseDate = {
@@ -752,7 +787,7 @@ export async function listResources(
   }
   const queryOptions = { sort, limit: Math.min(options.limit ?? 250, 500), batchSize: 500 };
   if (resource === "products") {
-    const products = await Product.find(filter, null, queryOptions).lean();
+    const products = await Product.find({ ...filter, ...productScope() }, null, queryOptions).lean();
     return products.map((product) => ({
       ...product,
       ...applySellingFixedCost(product, productCostRates.allocatedFixedCost),
@@ -901,6 +936,14 @@ export async function createResource(
     );
   }
   if (resource === "ingredients") {
+    if (payload.category === BATCH_CATEGORY) return createIngredient(await batchPayload(payload));
+    if (payload.category === "Nguyên liệu" && payload.costUnit &&
+        Number(payload.referencePackagePrice) > 0 && Number(payload.packageQuantity) > 0) {
+      return createIngredient({
+        ...payload, useReferencePrice: true,
+        averageUnitCost: Number(payload.referencePackagePrice) / Number(payload.packageQuantity),
+      });
+    }
     return createIngredient(payload);
   }
   if (resource === "expenses") {
@@ -942,16 +985,11 @@ export async function updateResource(
       }
       purchaseUpdated = true;
       await syncSterilizationExpense(purchase);
-      await Promise.all([
-        refreshIngredientAverage(
-          prepared.resolved.ingredientId,
-          prepared.resolved.itemCode,
-        ),
-        String(existing.ingredientId ?? "") !==
-        String(prepared.resolved.ingredientId)
-          ? refreshIngredientAverage(existing.ingredientId, existing.itemCode)
-          : null,
-      ]);
+      // Both ingredients can contribute to the same batch.
+      await refreshIngredientAverage(prepared.resolved.ingredientId, prepared.resolved.itemCode);
+      if (String(existing.ingredientId ?? "") !== String(prepared.resolved.ingredientId ?? "")) {
+        await refreshIngredientAverage(existing.ingredientId, existing.itemCode);
+      }
       return Purchase.findById(id);
     } catch (error) {
       if (prepared.createdIngredientId && !purchaseUpdated) {
@@ -961,19 +999,31 @@ export async function updateResource(
     }
   }
   if (resource === "products") {
-    const existing = await Product.findById(id).select("code").lean();
+    const existing = await Product.findOne({ _id: id, ...productScope() }).select("code revision").lean();
     if (!existing) return null;
-    return Product.findByIdAndUpdate(
-      id,
+    if (existing.revision) throw new DomainError("Hãy sửa trong danh mục Sản phẩm.", 409);
+    return Product.findOneAndUpdate(
+      { _id: id, ...productScope(), ...revisionFilter() },
       await productPayload(payload as ProductInput, existing.code, id),
       { returnDocument: "after", runValidators: true },
     );
   }
   if (resource === "ingredients") {
     const existing = await Ingredient.findById(id)
-      .select("_id code")
+      .select("_id code category costUnit")
       .lean();
     if (!existing) return null;
+    await checkBatchReferences(id, existing, payload);
+    if (existing.category === BATCH_CATEGORY) {
+      const batch = await Ingredient.findByIdAndUpdate(id, await batchPayload(payload, id), {
+        returnDocument: "after", runValidators: true,
+      });
+      if (batch) {
+        const dependentIds = await refreshBatchCosts([batch._id]);
+        await refreshComposedCosts({ "ingredientItems.ingredientId": { $in: [batch._id, ...dependentIds] } });
+      }
+      return batch;
+    }
     const ingredientPayload = { ...payload };
     delete ingredientPayload.code;
     const targetUnit = String(ingredientPayload.costUnit ?? "").trim();
@@ -1122,8 +1172,18 @@ export async function updateResource(
 export async function deleteResource(
   resource: ResourceName,
   id: string,
+  expectedRevision?: number,
 ) {
   await connectMongo();
+  if (resource === "products") {
+    const product = await Product.findOneAndDelete({
+      _id: id, ...productScope(), ...revisionFilter(expectedRevision),
+    });
+    if (!product && await Product.exists({ _id: id, ...productScope() })) {
+      throw new DomainError("Sản phẩm vừa thay đổi. Tải lại danh mục trước khi xóa.", 409);
+    }
+    return product;
+  }
   if (resource === "purchases") {
     const existing = await Purchase.findById(id);
     if (!existing) return null;
@@ -1159,6 +1219,11 @@ export async function deleteResource(
       throw new Error("Khoản chi đã nằm trong phiếu thanh toán.");
     }
     return Expense.findOneAndDelete({ ...filter, paymentId: null });
+  }
+  if (resource === "ingredients") {
+    const existing = await Ingredient.findById(id).select("category costUnit").lean();
+    if (!existing) return null;
+    await checkBatchReferences(id, existing);
   }
   const deleted = await resourceModels[resource].findByIdAndDelete(id);
   return deleted;

@@ -1,6 +1,25 @@
 import dayjs, { type ConfigType } from "dayjs";
 import { vietnamDateKey } from "@/lib/vietnam-date";
 
+const marginFormat = new Intl.NumberFormat("vi-VN", {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
+
+export const formatGrossMargin = (ratio: number | null) =>
+  ratio === null ? "—" : marginFormat.format(ratio);
+
+export const marginBands = [
+  { below: 0.4, label: "Lời ít · dưới 40%", color: "#a54506" },
+  { below: 0.5, label: "Lời vừa · 40% đến dưới 50%", color: "#1261a3" },
+  { below: Infinity, label: "Lời nhiều · từ 50%", color: "#08734d" },
+] as const;
+
+export function grossMarginBand(ratio: number | null) {
+  if (ratio === null || ratio <= 0) return undefined;
+  return marginBands.find(band => ratio < band.below);
+}
+
 export const formatVnd = (value: number | null | undefined) =>
   new Intl.NumberFormat("vi-VN", {
     style: "currency",

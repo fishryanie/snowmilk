@@ -5,9 +5,7 @@ import { Alert, Button, Image, Space, Tag, Typography } from 'antd';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { errorText, requestV2 } from '@/components/v2/api-client';
 import { useApiQuery } from '@/hooks/use-api-data';
-import { statusLabels, type OrderStatus, type ShopProduct, type ShopSettings } from '@/lib/storefront-core/types';
-
-export type Catalog = { products: ShopProduct[]; settings: ShopSettings };
+import { statusLabels, type OrderStatus } from '@/lib/storefront-core/types';
 
 export function saveOnline<T>(path: string, body: unknown) {
   return requestV2<T>(`/api/storefront-admin/${path}`, {

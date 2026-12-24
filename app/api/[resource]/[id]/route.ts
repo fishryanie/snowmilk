@@ -37,14 +37,18 @@ export async function PUT(request: Request, context: Context) {
   }
 }
 
-export async function DELETE(_request: Request, context: Context) {
+export async function DELETE(request: Request, context: Context) {
   const { resource, id } = await context.params;
   if (!isResourceName(resource)) return apiError("Tài nguyên không tồn tại", 404);
   try {
+    const revision = new URL(request.url).searchParams.get("revision");
+    if (resource === "products" && revision !== null && !/^\d+$/.test(revision)) {
+      return apiError("Phiên bản sản phẩm không hợp lệ", 422);
+    }
     const data =
       resource === "divestments"
         ? await deleteDivestmentClaim(id)
-        : await deleteResource(resource, id);
+        : await deleteResource(resource, id, Number(revision));
     if (!data) return apiError("Không tìm thấy dữ liệu", 404);
     return apiSuccess(
       { id },
@@ -53,6 +57,6 @@ export async function DELETE(_request: Request, context: Context) {
         : "Đã xóa dữ liệu",
     );
   } catch (error) {
-    return apiError(errorMessage(error), 500);
+    return apiError(errorMessage(error), error instanceof DomainError ? error.status : 500);
   }
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { Tabs } from "antd";
+import { BatchCatalog } from "./batch-catalog";
 import { PageHeader } from "@/components/common/page-header";
 import { ResourceManager } from "@/components/common/resource-manager";
 import { workbookIngredients } from "@/lib/workbook-snapshot";
@@ -62,15 +64,24 @@ export function GoodsPage() {
     <div className="page-wrap goods-page">
       <PageHeader
         title="Danh mục hàng hóa"
-        description="Quản lý nguyên liệu, topping, bao bì, quy cách mua và giá vốn."
+        description="Quản lý nguyên liệu, bán thành phẩm, topping, bao bì và giá vốn."
       />
-      <ResourceManager
-        resource="ingredients"
-        fields={fields}
-        initialData={workbookIngredients}
-        addLabel="Thêm hàng hóa"
-        editorColumns={2}
-      />
+      <Tabs items={[
+        {
+          key: "goods",
+          label: "Hàng mua",
+          children: (
+            <ResourceManager
+              resource="ingredients"
+              fields={fields}
+              initialData={workbookIngredients}
+              addLabel="Thêm hàng hóa"
+              editorColumns={2}
+            />
+          ),
+        },
+        { key: "batches", label: "Bán thành phẩm", children: <BatchCatalog /> },
+      ]} />
     </div>
   );
 }

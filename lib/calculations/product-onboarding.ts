@@ -3,8 +3,6 @@ import {
   calculateProductCost,
 } from "./costing";
 
-export const DEFAULT_STERILIZATION_COST_PER_LITER = 5_000;
-
 export type RecipeCostLine = {
   quantity: number;
   unit: string;
@@ -42,28 +40,12 @@ export function calculateInlinePackagingUnitCost(input: {
     : 0;
 }
 
-export function calculateSterilizationCost(
-  servingMl: number,
-  costPerLiter = DEFAULT_STERILIZATION_COST_PER_LITER,
-) {
-  return (Math.max(0, servingMl) / 1_000) * Math.max(0, costPerLiter);
-}
-
 export function calculateOnboardingProductCost(input: {
   milkCost: number;
   toppingCost: number;
   packagingCost: number;
   overheadRate: number;
-  extraCost?: number;
   allocatedFixedCost: number;
 }) {
-  const costs = calculateProductCost({
-    milkCost: input.milkCost,
-    toppingCost: input.toppingCost,
-    packagingCost: input.packagingCost,
-    overheadRate: input.overheadRate,
-    extraCost: input.extraCost,
-    allocatedFixedCost: input.allocatedFixedCost,
-  });
-  return { recipeCost: input.milkCost, ...costs };
+  return { recipeCost: input.milkCost, ...calculateProductCost(input) };
 }
