@@ -25,13 +25,11 @@ export async function generateMetadata(): Promise<Metadata> {
       template: `%s — ${profile.displayName}`,
     },
     description: profile.description,
-    appleWebApp: {
-      capable: true,
-      statusBarStyle: 'black-translucent',
-      title: profile.displayName,
-    },
+    // The object form also emits a status-bar-style tag. Let iOS own the bar.
+    appleWebApp: true,
     other: {
       'apple-mobile-web-app-capable': 'yes',
+      'apple-mobile-web-app-title': profile.displayName,
     },
   };
 }
@@ -54,6 +52,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang='vi' className={sans.variable} style={themeVariables(businessProfile)}>
       <body>
+        <div className='ios-status-bar' aria-hidden='true' />
         <AntdRegistry>
           <Providers businessProfile={businessProfile}>
             <AppShell

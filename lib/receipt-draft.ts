@@ -60,11 +60,24 @@ export function matchBillItem(line: BillLine, items: BillItem[]) {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-function parseRow(row: string, previous: string[], items: BillItem[], hasQuantityColumn: boolean): BillLine | null {
+function parseColumns(row: string, hasQuantityColumn: boolean) {
   const tokens = row.replace(/\s+[₫đ]$/i, '').split(/\s+/);
   const last = tokens.pop();
-  if (!last || !money.test(last) || tokens.length < 2) return null;
+  if (!last || !money.test(last)) return null;
   const totalAmount = vnd(last);
+  // Match only the price and multiplier immediately before the total, not pack sizes in the name.
+  const content = tokens.join(' ');
+  const multiplier = content.match(/(?:^|\s)(\d[\d.,]*)\s*[x×]\s*([\dil]+(?:[.,]\d+)?)$/i);
+  if (multiplier && money.test(multiplier[1])) {
+    const price = vnd(multiplier[1]);
+    const count = multiplier[2].replace(/[il]/gi, '1');
+    const packageCount = Number(count.replace(',', '.'));
+    // OCR may read x1 as xI or xl. Only correct it when the printed amounts agree.
+    if (!packageCount || (count !== multiplier[2] && Math.round(price * packageCount) !== totalAmount)) return null;
+    const name = content.slice(0, multiplier.index);
+    return { before: name ? name.split(' ') : [], after: [], price, packageCount, totalAmount };
+  }
+  if (tokens.length < 2) return null;
   // A printed unit price can be on either side of the quantity, with a unit in between.
   const prices = tokens.flatMap((token, index) => (money.test(token) && vnd(token) >= 100 ? [index] : []));
   const priceIndex = prices.findLast(index => /[.,]/.test(tokens[index])) ?? prices.at(-1);
@@ -80,17 +93,27 @@ function parseRow(row: string, previous: string[], items: BillItem[], hasQuantit
   const start = Math.min(priceIndex ?? tokens.length, countIndex);
   const before = tokens.slice(0, start);
   const after = tokens.slice(start).filter((_, i) => i + start !== priceIndex && i + start !== countIndex);
+  return { before, after, price, packageCount: countAt(countIndex), totalAmount };
+}
+
+function parseRow(row: string, previous: string[], items: BillItem[], hasQuantityColumn: boolean): BillLine | null {
+  const columns = parseColumns(row, hasQuantityColumn);
+  if (!columns) return null;
+  const { before, after, price, packageCount, totalAmount } = columns;
   const nameParts = before.length ? before : [...previous];
   const unitToken = (word: string) => packing.exec(plain(word))?.[0] === plain(word);
+  // A wrapped name can include a trailing " - unit" on the same line.
+  const suffix = nameParts.at(-1)?.match(/^(.+)\s+[-–—]\s+(\S+)$/);
+  if (suffix && unitToken(suffix[2])) nameParts.splice(-1, 1, suffix[1], suffix[2]);
   if (nameParts.length > 1 && unitToken(nameParts.at(-1)!) && !after.some(unitToken)) after.unshift(nameParts.pop()!);
   const itemName = nameParts
     .join(' ')
     .replace(/^\d+[.)]?\s+/, '')
+    .replace(/\s+[-–—]$/, '')
     .trim();
   if (!/\p{L}/u.test(itemName)) return null;
   const purchaseUnit = after.find(unitToken)?.toLowerCase() ?? null;
   const spec = weight.exec(plain(after.join(' ') + ' ' + itemName));
-  const packageCount = countAt(countIndex);
   const warnings: string[] = [];
   if (price !== null && Math.round(price * packageCount) !== totalAmount) warnings.push('Đơn giá nhân số lượng khác thành tiền. Kiểm tra giảm giá.');
   const line: BillLine = {
@@ -124,9 +147,11 @@ export function parseReceiptText(text: string, items: BillItem[], today = vietna
   );
   const top = rows.slice(0, header < 0 ? 10 : header).join('\n');
   const hasQuantityColumn = header >= 0 && /\b(sl|so luong)\b/.test(plain(rows[header]));
-  const date = plain(top).match(/\b(\d{1,2}) *(?:thang|[./-]) *(\d{1,2}) *(?:nam|[./-]) *(\d{4})\b/);
-  const day = date && [date[3], date[2].padStart(2, '0'), date[1].padStart(2, '0')].join('-');
-  const invoice = top.match(/(?:số (?:h[oóò]?[aáà] đơn|hđ)|mã (?:hóa đơn|hđ)|invoice)\s*[:#]?\s*([\w./-]*\d[\w./-]*)/i);
+  const date = plain(top).match(/\b(\d{1,2}) *(?:thang|[./-]) *(\d{1,2}) *(?:nam|[./-]) *(\d{4}|\d{2})\b/);
+  const day = date && [date[3].padStart(4, '20'), date[2].padStart(2, '0'), date[1].padStart(2, '0')].join('-');
+  const invoice = top.match(/(?:số (?:h[oóò]?[aáà] đơn|hđ)|mã (?:hóa đơn|hđ)|invoice)\s*[:#]?\s*([\w./-]*\d[\w./-]*)/i)
+    ?? top.match(/^([A-Z0-9][\w./-]{2,})\s+[-–]\s+\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b/m);
+  const supplier = rows.slice(0, Math.max(header, 0)).find(row => !/^shop uy tin\b/.test(plain(row)));
   const lines: BillLine[] = [];
   let pending: string[] = [];
   let totalAmount: number | null = null;
@@ -154,11 +179,11 @@ export function parseReceiptText(text: string, items: BillItem[], today = vietna
       pending = header < 0 ? [row] : [...pending.slice(-1), row];
     }
   }
-  if (!lines.length) throw new Error('Chưa đọc được dòng hàng. Chọn ảnh rõ tên hàng, số lượng, đơn giá và thành tiền.');
+  if (!lines.length) throw new Error('Chưa đọc được dòng hàng. Thử cắt ảnh từ tiêu đề các cột đến dòng tổng cộng.');
   if (lines.length > 40) throw new Error('Bill có hơn 40 dòng. Hãy chia thành nhiều ảnh.');
   return {
     purchaseDate: day && isVietnamDateKey(day) && day <= today ? day : null,
-    supplier: header > 0 && !/hoa don|phieu|ngay\b/.test(plain(rows[0])) ? rows[0] : null,
+    supplier: supplier && !/hoa don|phieu|ngay\b/.test(plain(supplier)) ? supplier : null,
     invoiceNumber: invoice?.[1] ?? null,
     totalAmount,
     lines,

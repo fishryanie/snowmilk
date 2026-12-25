@@ -27,6 +27,56 @@ const matcha: BillItem = {
 };
 const id = 'd'.repeat(64);
 
+test('reads a two-line POS receipt with a printed price multiplier and short date', () => {
+  const bill = parseReceiptText(
+    `Shop uy tín #8
+Nguyên Liệu Pha Chế Như Ý
+HÓA ĐƠN TẠM TÍNH
+FTVZYB - 20/12/26 17:35
+Đơn giá SL T.tiền
+1. Whipping Cream Anchor
+145.000 x12 1.740.000
+2. Sữa đặc Tài Lộc thùng - thùng
+550.000 xI 550.000
+Tổng cộng 13SP 2.290.000 đ
+Chưa thanh toán 2.290.000 đ`,
+    [],
+    '2026-12-25',
+  );
+  expect(bill).toMatchObject({
+    supplier: 'Nguyên Liệu Pha Chế Như Ý',
+    invoiceNumber: 'FTVZYB',
+    purchaseDate: '2026-12-20',
+    totalAmount: 2290000,
+  });
+  expect(bill.lines).toHaveLength(2);
+  expect(bill.lines[0]).toMatchObject({ itemName: 'Whipping Cream Anchor', packageCount: 12, totalAmount: 1740000, purchaseUnit: null });
+  expect(bill.lines[1]).toMatchObject({ itemName: 'Sữa đặc Tài Lộc thùng', purchaseUnit: 'thùng', packageCount: 1, totalAmount: 550000 });
+});
+
+test('keeps multipliers separate from pack sizes and checks the printed total', () => {
+  const bill = parseReceiptText(
+    `Ngày 20/12/26
+Đơn giá SL T.tiền
+1. Sữa hộp x12 10.000 × 2 19.000
+2. Trà 1000X150 150.000`,
+    [],
+    '2026-12-19',
+  );
+  expect(bill.purchaseDate).toBeNull();
+  expect(bill.lines[0]).toMatchObject({ itemName: 'Sữa hộp x12', packageCount: 2, totalAmount: 19000 });
+  expect(bill.lines[0].warnings[0]).toContain('Đơn giá');
+  expect(bill.lines[1]).toMatchObject({ itemName: 'Trà', packageCount: 150, totalAmount: 150000 });
+});
+
+test('only interprets ambiguous OCR digits when the printed amounts confirm the quantity', () => {
+  for (const quantity of ['x1', 'xI', 'xl']) {
+    const bill = parseReceiptText('Đơn giá SL T.tiền\nSữa đặc\n550.000 ' + quantity + ' 550.000', []);
+    expect(bill.lines[0].packageCount).toBe(1);
+  }
+  expect(() => parseReceiptText('Đơn giá SL T.tiền\nSữa đặc\n550.000 xI 1.100.000', [])).toThrow('Chưa đọc được');
+});
+
 test('uses purchased packs instead of carton quantities and builds a valid mixed import', () => {
   const bill = parseReceiptText(sample, [matcha]);
   expect(bill).toMatchObject({ purchaseDate: '2025-12-20', supplier: 'Cửa hàng thử', invoiceNumber: 'HD123.01', totalAmount: 434000 });
